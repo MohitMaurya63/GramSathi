@@ -204,6 +204,8 @@ const Home = () => {
   const dayLabel = new Date().toLocaleDateString(isHi ? 'hi-IN' : 'en-IN', { weekday: 'short' });
 
   const [dynamicServices, setDynamicServices] = useState([]);
+  const [servicesPaused, setServicesPaused] = useState(false);
+  const servicesScrollRef = useRef(null);
 
   useEffect(() => {
     api
@@ -211,6 +213,25 @@ const Home = () => {
       .then((res) => setDynamicServices(res.data?.data || []))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const el = servicesScrollRef.current;
+    if (!el || servicesPaused) return;
+    const totalCount = 5 + dynamicServices.length;
+    if (totalCount <= 5) return;
+
+    const timer = setInterval(() => {
+      if (!el) return;
+      const half = el.scrollWidth / 2;
+      if (el.scrollLeft >= half) {
+        el.scrollLeft = 0;
+      } else {
+        el.scrollLeft += 1;
+      }
+    }, 35);
+
+    return () => clearInterval(timer);
+  }, [servicesPaused, dynamicServices.length]);
 
   const bookingServices = [
     { name: isHi ? 'ट्रैक्टर' : 'Tractor', sub: isHi ? 'जुताई व किराया' : 'Plowing & Rent', icon: Tractor, path: '/tractors', color: 'from-amber-500 to-orange-500' },
@@ -396,19 +417,26 @@ const Home = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-5 gap-2">
-            {bookingServices.map((srv) => {
+          <div
+            ref={servicesScrollRef}
+            onMouseEnter={() => setServicesPaused(true)}
+            onMouseLeave={() => setServicesPaused(false)}
+            onTouchStart={() => setServicesPaused(true)}
+            onTouchEnd={() => setServicesPaused(false)}
+            className="flex items-stretch gap-2 overflow-x-auto no-scrollbar pb-0.5"
+          >
+            {(bookingServices.length > 5 ? [...bookingServices, ...bookingServices] : bookingServices).map((srv, idx) => {
               const Icon = srv.icon;
               return (
                 <Link
-                  key={srv.path}
+                  key={`${srv.path}-${idx}`}
                   to={srv.path}
-                  className="group flex flex-col items-center text-center p-2 rounded-xl bg-slate-50/80 dark:bg-slate-900/40 hover:bg-accent border border-border/60 hover:border-primary/40 transition-all"
+                  className="w-[104px] sm:w-[112px] shrink-0 group flex flex-col items-center text-center p-2 rounded-xl bg-slate-50/80 dark:bg-slate-900/40 hover:bg-accent border border-border/60 hover:border-primary/40 transition-all"
                 >
                   <div className={`w-8 h-8 rounded-lg bg-gradient-to-br ${srv.color} text-white flex items-center justify-center mb-1.5 shadow-xs group-hover:scale-105 transition-transform`}>
                     <Icon className="w-4 h-4" />
                   </div>
-                  <span className="text-[11px] font-bold text-foreground leading-tight">{srv.name}</span>
+                  <span className="text-[11px] font-bold text-foreground leading-tight line-clamp-1">{srv.name}</span>
                   <span className="hidden sm:block text-[9px] text-muted-foreground truncate w-full mt-0.5">{srv.sub}</span>
                 </Link>
               );
