@@ -1,5 +1,19 @@
 const MandiCache = require('../models/MandiCache');
 
+const parseArrivalDate = (rec) => {
+  const raw = rec?.Arrival_Date || rec?.arrival_date || '';
+  if (typeof raw === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(raw.trim())) {
+    const [dd, mm, yyyy] = raw.trim().split('/');
+    const parsed = new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  if (raw) {
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+};
+
 exports.refreshMandiRates = async () => {
   try {
     const apiKey = process.env.DATA_GOV_IN_API_KEY;
@@ -28,7 +42,7 @@ exports.refreshMandiRates = async () => {
           modalPrice: parseFloat(rec.Modal_Price) || 0,
           state: rec.State || '',
           district: rec.District || '',
-          date: new Date(),
+          date: parseArrivalDate(rec),
         }));
       }
     }

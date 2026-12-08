@@ -16,11 +16,11 @@ exports.refreshMetalRates = async () => {
           const goldPricePerGramInr = Math.round((1 / data.inr.xau) / 31.1035);
           const silverPricePerGramInr = Math.round((1 / data.inr.xag) / 31.1035);
 
-          if (goldPricePerGramInr > 5000 && goldPricePerGramInr < 12000) {
+          if (goldPricePerGramInr > 5000 && goldPricePerGramInr < 25000) {
             gold24K = goldPricePerGramInr;
             gold22K = Math.round(gold24K * (22 / 24));
           }
-          if (silverPricePerGramInr > 50 && silverPricePerGramInr < 200) {
+          if (silverPricePerGramInr > 50 && silverPricePerGramInr < 500) {
             silver = silverPricePerGramInr;
           }
         }

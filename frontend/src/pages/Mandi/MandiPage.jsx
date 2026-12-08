@@ -36,7 +36,7 @@ const MandiPage = () => {
   } = useLocationContext();
 
   const [records, setRecords] = useState([]);
-  const [dataSource, setDataSource] = useState('AGMARKNET Live');
+  const [dataSource, setDataSource] = useState('AGMARKNET');
   const [scopeFallback, setScopeFallback] = useState(null);
   const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1, limit: 25 });
   const [loading, setLoading] = useState(true);
