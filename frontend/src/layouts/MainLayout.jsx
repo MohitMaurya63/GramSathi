@@ -52,12 +52,8 @@ const MainLayout = () => {
     { to: '/', label: t('nav.home', 'Home') },
     { to: '/services', label: t('nav.services', 'Services') },
     { to: '/mandi', label: isHi ? 'मंडी भाव' : 'Mandi' },
-    { to: '/ai-assistant', label: isHi ? 'AI साथी' : 'AI Sathi', accent: 'text-sky-600 dark:text-sky-400 font-semibold' },
-    { to: '/crop-doctor', label: isHi ? 'फसल डॉक्टर' : 'Crop Doctor', accent: 'text-emerald-600 dark:text-emerald-400 font-semibold' },
-    { to: '/kisan-tools', label: isHi ? 'खाद व खाता' : 'Khad & Khata' },
     { to: '/panchayat', label: isHi ? 'पंचायत' : 'Panchayat' },
     { to: '/scheme-checker', label: isHi ? 'योजनाएं' : 'Schemes' },
-    { to: '/marketplace', label: isHi ? 'ग्राम बाज़ार' : 'Gram Bazaar' },
     { to: '/help', label: isHi ? 'मदद' : 'Help' },
   ];
 
