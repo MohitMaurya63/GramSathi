@@ -45,10 +45,12 @@ const AdminCMS = () => {
   const [images, setImages] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
-  // Fuel states
-  const [fuelData, setFuelData] = useState({ petrol: '', diesel: '', cng: '', lpg: '' });
+  // Fuel preview & DB cache inspector states
+  const [fuelPreviewDistrict, setFuelPreviewDistrict] = useState('');
+  const [fuelPreviewData, setFuelPreviewData] = useState(null);
   const [fuelLoading, setFuelLoading] = useState(false);
-  const [fuelSaving, setFuelSaving] = useState(false);
+  const [fuelCacheRows, setFuelCacheRows] = useState([]);
+  const [fuelCacheLoading, setFuelCacheLoading] = useState(false);
 
   // SuperAdmin state/district-wise Fuel API toggles (default OFF everywhere)
   const [fuelEnabledDistricts, setFuelEnabledDistricts] = useState({});
@@ -113,29 +115,29 @@ const AdminCMS = () => {
     }
 
     if (activeTab === 'fuel') {
-      const fetchFuel = async () => {
+      const fetchCache = async () => {
         try {
-          setFuelLoading(true);
-          const res = await api.get('/dashboard/fuel');
-          setFuelData({
-            petrol: res.data.petrol ?? '',
-            diesel: res.data.diesel ?? '',
-            cng: res.data.cng ?? '',
-            lpg: res.data.lpg ?? ''
-          });
+          setFuelCacheLoading(true);
+          const res = await api.get('/fuel/cache');
+          setFuelCacheRows(Array.isArray(res.data?.data) ? res.data.data : []);
         } catch {
-          toast.error(isHi ? 'ईंधन की कीमतें लोड करने में विफल' : 'Failed to load fuel prices');
+          setFuelCacheRows([]);
         } finally {
-          setFuelLoading(false);
+          setFuelCacheLoading(false);
         }
       };
-      fetchFuel();
+      fetchCache();
 
       if (isSuperAdmin) {
         api.get('/admin/config')
           .then((res) => {
             const map = res.data?.fuelEnabledDistricts;
-            setFuelEnabledDistricts(map && typeof map === 'object' ? map : {});
+            const cleanMap = map && typeof map === 'object' ? map : {};
+            setFuelEnabledDistricts(cleanMap);
+            const firstEntry = Object.entries(cleanMap).find(([, list]) => Array.isArray(list) && list.length > 0);
+            if (firstEntry) {
+              setFuelPreviewDistrict(`${firstEntry[0]}::${firstEntry[1][0]}`);
+            }
           })
           .catch(() => {});
         api.get('/locations/states')
@@ -147,6 +149,43 @@ const AdminCMS = () => {
       }
     }
   }, [activeTab, isSuperAdmin]);
+
+  const enabledFuelOptions = useMemo(() => {
+    const out = [];
+    Object.entries(fuelEnabledDistricts || {}).forEach(([stateName, list]) => {
+      if (!Array.isArray(list)) return;
+      list.forEach((dist) => out.push({ state: stateName, district: dist, value: `${stateName}::${dist}` }));
+    });
+    return out;
+  }, [fuelEnabledDistricts]);
+
+  const handlePreviewEnabledFuel = async () => {
+    if (!fuelPreviewDistrict) return;
+    const [stateName, distName] = fuelPreviewDistrict.split('::');
+    try {
+      setFuelLoading(true);
+      const { data } = await api.get(`/fuel?district=${encodeURIComponent(distName)}&state=${encodeURIComponent(stateName || '')}`);
+      setFuelPreviewData(data);
+      const cacheRes = await api.get('/fuel/cache').catch(() => ({ data: { data: [] } }));
+      setFuelCacheRows(Array.isArray(cacheRes.data?.data) ? cacheRes.data.data : []);
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'दर लोड नहीं हो सकी' : 'Failed to load district fuel rate'));
+    } finally {
+      setFuelLoading(false);
+    }
+  };
+
+  const handleRefreshFuelCacheList = async () => {
+    try {
+      setFuelCacheLoading(true);
+      const res = await api.get('/fuel/cache');
+      setFuelCacheRows(Array.isArray(res.data?.data) ? res.data.data : []);
+    } catch {
+      toast.error(isHi ? 'कैश सूची लोड नहीं हो सकी' : 'Failed to load cache');
+    } finally {
+      setFuelCacheLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (activeTab !== 'fuel' || !isSuperAdmin || !fuelSelectedState) return;
@@ -580,127 +619,155 @@ const AdminCMS = () => {
         </div>
       ) : activeTab === 'fuel' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs">
-            {fuelLoading ? (
-              <div className="flex justify-center items-center py-10">
-                <div className="animate-spin rounded-full h-6 w-6 border-2 border-slate-200 border-t-emerald-600" />
+          {/* Left: Enabled District Live / Cached Preview */}
+          <div className="lg:col-span-6 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <Fuel className="text-orange-500 w-4 h-4" />
+                <div>
+                  <h3 className="text-sm font-bold text-foreground font-heading">
+                    {isHi ? 'सक्रिय जिला ईंधन दर पूर्वावलोकन' : 'Enabled District Fuel Preview'}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    {isHi ? 'IndianAPI Petrol & Diesel (INR/L) — 06:30 IST दैनिक कैश' : 'IndianAPI Petrol & Diesel (INR/L) — daily 06:30 IST cycle'}
+                  </p>
+                </div>
+              </div>
+              {fuelPreviewData?.source && (
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                  fuelPreviewData.source === 'disabled'
+                    ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400'
+                    : fuelPreviewData.source === 'live'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : fuelPreviewData.source === 'stale-cache'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                        : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                }`}>
+                  {fuelPreviewData.source === 'disabled' ? 'Off' : fuelPreviewData.source}
+                </span>
+              )}
+            </div>
+
+            {enabledFuelOptions.length === 0 ? (
+              <div className="py-6 px-3 rounded-xl bg-muted/20 border border-dashed border-border text-center space-y-1">
+                <p className="text-xs font-semibold text-foreground">
+                  {isHi ? 'अभी कोई भी जिला सक्रिय नहीं है (सभी बंद हैं)' : 'No districts are enabled yet (All OFF by default)'}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {isHi
+                    ? 'नीचे राज्य और जिले चुनकर ऑन करें, फिर दर देखने के लिए Preview करें।'
+                    : 'Enable states & districts below and save, then preview live rates here without wasting quota.'}
+                </p>
               </div>
             ) : (
-              <form onSubmit={handleSaveFuel} className="space-y-4">
-                <div className="flex items-center gap-2 border-b border-border pb-3">
-                  <Fuel className="text-orange-500 w-4 h-4" />
-                  <div>
-                    <h3 className="text-sm font-bold text-foreground font-heading">
-                      {isHi ? 'स्थानीय ईंधन कीमतें अपडेट करें' : 'Update Local Fuel Prices'}
-                    </h3>
-                    <p className="text-[11px] text-muted-foreground">
-                      {isHi ? 'पेट्रोल, डीजल, CNG और LPG सिलेंडर की दरें सेट करें' : 'Set Petrol, Diesel, CNG, and LPG cylinder prices'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                      {isHi ? 'पेट्रोल (₹/लीटर)' : 'Petrol (₹/Litre)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      value={fuelData.petrol}
-                      onChange={(e) => setFuelData({ ...fuelData, petrol: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                      {isHi ? 'डीजल (₹/लीटर)' : 'Diesel (₹/Litre)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      value={fuelData.diesel}
-                      onChange={(e) => setFuelData({ ...fuelData, diesel: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                      {isHi ? 'CNG (₹/किग्रा)' : 'CNG (₹/kg)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      value={fuelData.cng}
-                      onChange={(e) => setFuelData({ ...fuelData, cng: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                      {isHi ? 'LPG सिलेंडर (₹/14.2kg)' : 'LPG Cylinder (₹/14.2kg)'}
-                    </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      value={fuelData.lpg}
-                      onChange={(e) => setFuelData({ ...fuelData, lpg: e.target.value })}
-                      className={inputCls}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
-                  <button
-                    type="button"
-                    onClick={handleSyncLiveFuel}
-                    disabled={fuelLoading}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    value={fuelPreviewDistrict}
+                    onChange={(e) => setFuelPreviewDistrict(e.target.value)}
+                    className={`${inputCls} flex-1 min-w-[180px]`}
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${fuelLoading ? 'animate-spin' : ''}`} />
-                    {isHi ? 'लाइव API सिंक करें' : 'Sync Live API'}
-                  </button>
-                  <Button type="submit" variant="save" size="sm" isLoading={fuelSaving} className="text-xs px-4">
-                    {isHi ? 'ईंधन दरें सहेजें' : 'Save Fuel Rates'}
+                    {enabledFuelOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.district} ({opt.state})
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="save"
+                    size="sm"
+                    isLoading={fuelLoading}
+                    onClick={handlePreviewEnabledFuel}
+                    className="text-xs px-3 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 mr-1 ${fuelLoading ? 'animate-spin' : ''}`} />
+                    {isHi ? 'दर देखें' : 'Check Rate'}
                   </Button>
                 </div>
-              </form>
+
+                {fuelPreviewData && (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="p-3 rounded-lg bg-muted/30 border border-border">
+                        <p className="text-[10px] font-semibold text-muted-foreground">{isHi ? 'पेट्रोल' : 'Petrol'}</p>
+                        <p className="text-base font-black text-foreground mt-0.5">
+                          {fuelPreviewData.petrol !== null && fuelPreviewData.petrol !== undefined ? `₹${fuelPreviewData.petrol}` : '—'}
+                          <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{fuelPreviewData.unit || 'INR/L'}</span>
+                        </p>
+                      </div>
+                      <div className="p-3 rounded-lg bg-muted/30 border border-border">
+                        <p className="text-[10px] font-semibold text-muted-foreground">{isHi ? 'डीजल' : 'Diesel'}</p>
+                        <p className="text-base font-black text-foreground mt-0.5">
+                          {fuelPreviewData.diesel !== null && fuelPreviewData.diesel !== undefined ? `₹${fuelPreviewData.diesel}` : '—'}
+                          <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{fuelPreviewData.unit || 'INR/L'}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-1">
+                      <span>
+                        {fuelPreviewData.isFallbackCity
+                          ? `Showing ${fuelPreviewData.rateCity} rate for ${fuelPreviewData.requestedDistrict}`
+                          : `Rate City: ${fuelPreviewData.rateCity || '—'}`}
+                      </span>
+                      <span>
+                        {fuelPreviewData.priceDate
+                          ? `Date: ${fuelPreviewData.priceDate}`
+                          : fuelPreviewData.fetchedAt
+                            ? `Updated: ${new Date(fuelPreviewData.fetchedAt).toLocaleString('en-IN')}`
+                            : ''}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          <div className="lg:col-span-5 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-foreground">{isHi ? 'लाइव ईंधन कार्ड पूर्वावलोकन' : 'Live Fuel Card Preview'}</span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
-                {isHi ? 'आज की दर' : 'Today'}
-              </span>
-            </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {[
-                    { label: isHi ? 'पेट्रोल' : 'Petrol', val: fuelData.petrol, unit: '/L' },
-                    { label: isHi ? 'डीजल' : 'Diesel', val: fuelData.diesel, unit: '/L' },
-                    { label: 'CNG', val: fuelData.cng, unit: '/kg' },
-                    { label: 'LPG', val: fuelData.lpg, unit: '/cyl' }
-                  ].map((item) => (
-                    <div key={item.label} className="p-3 rounded-lg bg-muted/30 border border-border">
-                      <p className="text-[10px] font-semibold text-muted-foreground">{item.label}</p>
-                      <p className="text-sm font-black text-foreground mt-0.5">
-                        ₹{Number(item.val) > 0 ? item.val : '—'}
-                        <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{item.unit}</span>
-                      </p>
-                    </div>
-                  ))}
-                </div>
-                <p className="text-[11px] text-muted-foreground leading-relaxed">
-                  {isHi
-                    ? 'ट्रैक्टर, पंप और परिवहन लागत अनुमान के लिए ये स्थानीय दरें उपयोग होती हैं।'
-                    : 'Used across the homepage fuel widget for local tractor & transport estimates.'}
+          {/* Right: MongoDB Cached Cities (0 API Calls) */}
+          <div className="lg:col-span-6 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-foreground font-heading">
+                  {isHi ? `कैश्ड शहर (${fuelCacheRows.length})` : `DB Cached Cities (${fuelCacheRows.length})`}
+                </h3>
+                <p className="text-[11px] text-muted-foreground">
+                  {isHi ? 'MongoDB कैश सूची (कोई API कोटा खर्च नहीं होता)' : 'Persisted rateCity cache in MongoDB (0 API quota used)'}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={handleRefreshFuelCacheList}
+                disabled={fuelCacheLoading}
+                className="p-1.5 rounded-lg border border-border hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer"
+                title={isHi ? 'सूची रिफ्रेश करें' : 'Refresh cache list'}
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${fuelCacheLoading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+
+            {fuelCacheRows.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted-foreground bg-muted/20 rounded-xl border border-dashed border-border">
+                {isHi ? 'अभी कोई शहर कैश नहीं है।' : 'No cities cached in MongoDB yet.'}
+              </div>
+            ) : (
+              <div className="max-h-52 overflow-y-auto divide-y divide-border rounded-lg border border-border">
+                {fuelCacheRows.map((row) => (
+                  <div key={row._id || row.rateCityKey} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-bold text-foreground">{row.rateCity}</p>
+                      <p className="text-[10px] text-muted-foreground">
+                        Cycle: {row.cycleKey} · {row.fetchedAt ? new Date(row.fetchedAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : ''}
+                      </p>
+                    </div>
+                    <div className="text-right font-bold text-[11px] text-foreground">
+                      <span>P: ₹{row.petrol ?? '—'}</span> · <span>D: ₹{row.diesel ?? '—'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
             {isSuperAdmin && (
               <div className="lg:col-span-12 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
