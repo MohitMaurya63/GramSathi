@@ -80,7 +80,12 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
   const [noticeVillage, setNoticeVillage] = useState('');
-  const [noticeExpiry, setNoticeExpiry] = useState('');
+  const defaultNoticeExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  };
+  const [noticeExpiry, setNoticeExpiry] = useState(defaultNoticeExpiry);
   const [publishing, setPublishing] = useState(false);
 
   // Team assign + Ward manager
@@ -190,6 +195,10 @@ const PanchayatPanel = ({ standalone = false }) => {
       toast.error(isHi ? 'शीर्षक और विवरण आवश्यक है' : 'Title and notice details are required');
       return;
     }
+    if (!noticeExpiry) {
+      toast.error(isHi ? 'समाप्ति तिथि (Expiry Date) चुनना अनिवार्य है' : 'Expiry Date is required');
+      return;
+    }
     try {
       setPublishing(true);
       await api.post('/complaints/notices', {
@@ -198,13 +207,13 @@ const PanchayatPanel = ({ standalone = false }) => {
         village: officer?.role === 'panchayat_admin' ? officer.village : (noticeVillage.trim() || officer?.village || ''),
         district: officer?.district || '',
         state: officer?.state || '',
-        expiryDate: noticeExpiry || undefined,
+        expiryDate: noticeExpiry,
       });
       toast.success(isHi ? 'आधिकारिक पंचायत सूचना प्रकाशित हुई!' : 'Official Panchayat notice published!');
       setNoticeTitle('');
       setNoticeContent('');
       setNoticeVillage('');
-      setNoticeExpiry('');
+      setNoticeExpiry(defaultNoticeExpiry());
       loadPanel();
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'सूचना प्रकाशित नहीं हो सकी' : 'Failed to publish notice'));
@@ -700,12 +709,14 @@ const PanchayatPanel = ({ standalone = false }) => {
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि (वैकल्पिक)' : 'Expiry Date (Opt)'}</label>
+                    <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
                     <input
                       type="date"
                       value={noticeExpiry}
+                      min={new Date().toISOString().split('T')[0]}
                       onChange={(e) => setNoticeExpiry(e.target.value)}
                       className="w-full px-2 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground"
+                      required
                     />
                   </div>
                   <div className="flex items-end">

@@ -382,24 +382,28 @@ exports.getFuelRates = asyncHandler(async (req, res) => {
 // 5. Get Public Announcements (active and non-expired)
 exports.getAnnouncements = asyncHandler(async (req, res) => {
   const { village } = req.query;
-  const query = { isActive: true };
-
-  // Expiration check
-  query.$or = [
-    { expiryDate: { $exists: false } },
-    { expiryDate: null },
-    { expiryDate: { $gt: new Date() } }
+  const now = new Date();
+  const andConditions = [
+    {
+      $or: [
+        { expiryDate: { $exists: false } },
+        { expiryDate: null },
+        { expiryDate: { $gt: now } }
+      ]
+    }
   ];
 
   if (village) {
     // Return announcements targeted specifically to this village OR global broadcasts
-    query.$or = [
-      { village: new RegExp(village, 'i') },
-      { village: { $in: [null, ''] } }
-    ];
+    andConditions.push({
+      $or: [
+        { village: new RegExp(village, 'i') },
+        { village: { $in: [null, ''] } }
+      ]
+    });
   }
 
-  const list = await Announcement.find(query).sort({ createdAt: -1 });
+  const list = await Announcement.find({ isActive: true, $and: andConditions }).sort({ createdAt: -1 });
   res.status(200).json(list);
 });
 
@@ -515,7 +519,22 @@ exports.createAnnouncement = asyncHandler(async (req, res) => {
     return res.status(403).json({ message: 'Only admins can publish announcements' });
   }
 
-  const ann = new Announcement(req.body);
+  const { expiryDate } = req.body;
+  if (!expiryDate) {
+    return res.status(400).json({ message: 'Expiry date is required for announcements' });
+  }
+  const parsedExpiry = new Date(expiryDate);
+  if (Number.isNaN(parsedExpiry.getTime())) {
+    return res.status(400).json({ message: 'Invalid expiry date' });
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(expiryDate).trim())) {
+    parsedExpiry.setHours(23, 59, 59, 999);
+  }
+  if (parsedExpiry < new Date()) {
+    return res.status(400).json({ message: 'Expiry date cannot be in the past' });
+  }
+
+  const ann = new Announcement({ ...req.body, expiryDate: parsedExpiry });
   await ann.save();
 
   logActivity({

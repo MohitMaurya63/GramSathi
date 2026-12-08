@@ -229,13 +229,17 @@ const AdminCMS = () => {
 
     try {
       if (activeTab === 'announcement') {
+        if (!formData.expiryDate) {
+          toast.error(isHi ? 'समाप्ति तिथि (Expiry Date) अनिवार्य है' : 'Expiry Date is required');
+          return;
+        }
         const annPayload = {
           title: formData.title,
           content: formData.content,
           type: 'announcement',
           village: formData.village,
           isActive: formData.isActive,
-          expiryDate: formData.expiryDate || null
+          expiryDate: formData.expiryDate
         };
         if (selectedItem) {
           await api.put(`/dashboard/admin/announcements/${selectedItem._id}`, annPayload);
@@ -923,11 +927,13 @@ const AdminCMS = () => {
 
                 <div>
                   <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
-                    {isHi ? 'समाप्ति तिथि' : 'Expiration Date'}
+                    {isHi ? 'समाप्ति तिथि' : 'Expiration Date'}{activeTab === 'announcement' ? ' *' : ''}
                   </label>
                   <input
                     type="date"
                     value={formData.expiryDate}
+                    min={activeTab === 'announcement' ? new Date().toISOString().split('T')[0] : undefined}
+                    required={activeTab === 'announcement'}
                     onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
                     className={inputCls}
                   />

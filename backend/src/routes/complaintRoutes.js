@@ -701,6 +701,18 @@ router.get('/notices', asyncHandler(async (req, res) => {
 router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'state_admin', 'health_worker', 'krishi_expert', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const { title, content, type = 'notice', village, district, state, block, expiryDate } = req.body;
   if (!title || !content) return res.status(400).json({ message: 'Title and content are required' });
+  if (!expiryDate) return res.status(400).json({ message: 'Expiry date is required for notices' });
+
+  const parsedExpiry = new Date(expiryDate);
+  if (Number.isNaN(parsedExpiry.getTime())) {
+    return res.status(400).json({ message: 'Invalid expiry date' });
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(expiryDate).trim())) {
+    parsedExpiry.setHours(23, 59, 59, 999);
+  }
+  if (parsedExpiry < new Date()) {
+    return res.status(400).json({ message: 'Expiry date cannot be in the past' });
+  }
 
   let targetState = (state || '').trim();
   let targetDistrict = (district || '').trim();
@@ -731,7 +743,7 @@ router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admi
     village: targetVillage,
     createdBy: req.userData.userId,
     isActive: true,
-    expiryDate: expiryDate ? new Date(expiryDate) : undefined,
+    expiryDate: parsedExpiry,
   });
 
   res.status(201).json({ data: notice, message: 'Official notice published successfully' });
