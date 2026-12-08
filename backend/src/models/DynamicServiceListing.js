@@ -26,11 +26,16 @@ const DynamicServiceListingSchema = new mongoose.Schema(
       enum: ['pending', 'approved', 'rejected'],
       default: 'approved',
       index: true
+    },
+    location: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: [81.961, 27.133] }
     }
   },
   { timestamps: true }
 );
 
 DynamicServiceListingSchema.index({ category: 1, status: 1, isAvailable: 1, district: 1, village: 1 });
+DynamicServiceListingSchema.index({ location: '2dsphere' });
 
 module.exports = mongoose.model('DynamicServiceListing', DynamicServiceListingSchema);

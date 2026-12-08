@@ -15,6 +15,7 @@ const NearbyServices = () => {
   const [location, setLocation] = useState(null);
   const [usingFallbackLoc, setUsingFallbackLoc] = useState(false);
   const [services, setServices] = useState([]);
+  const [dynamicCategories, setDynamicCategories] = useState([]);
   const [expandedRadius, setExpandedRadius] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState('All');
@@ -76,6 +77,9 @@ const NearbyServices = () => {
 
   useEffect(() => {
     getUserLocation();
+    api.get('/dynamic-services/categories')
+      .then((res) => setDynamicCategories(res.data?.data || []))
+      .catch(() => {});
   }, []);
 
   const handleFilterChange = (type) => {
@@ -95,6 +99,8 @@ const NearbyServices = () => {
       Electrician: 'इलेक्ट्रीशियन',
       Plumber: 'प्लंबर',
     };
+    const dyn = dynamicCategories.find((d) => d.name === cat);
+    if (dyn?.hindiName) return dyn.hindiName;
     return map[cat] || cat;
   };
 
@@ -120,14 +126,14 @@ const NearbyServices = () => {
             {isHi ? 'दूरी:' : 'Distance:'} {(s.distance / 1000).toFixed(1)} {isHi ? 'किमी' : 'km'}
           </p>
           <p className="text-xs">
-            {isHi ? 'दर:' : 'Rate:'} ₹{s.ratePerHour || s.dailyRate || s.visitCharge}
+            {isHi ? 'दर:' : 'Rate:'} ₹{s.rate ?? s.ratePerHour ?? s.dailyRate ?? s.visitCharge}
           </p>
         </div>
       )
     };
   });
 
-  const filters = ['All', 'Tractor', 'JCB', 'Labour', 'Electrician', 'Plumber'];
+  const filters = ['All', 'Tractor', 'JCB', 'Labour', 'Electrician', 'Plumber', ...dynamicCategories.map((c) => c.name)];
 
   return (
     <div className="space-y-3 min-h-[calc(100vh-8rem)] flex flex-col">
@@ -201,19 +207,27 @@ const NearbyServices = () => {
                     key={s._id} 
                     className="p-4 rounded-xl border border-border hover:border-primary/50 hover:bg-muted/30 transition-colors cursor-pointer"
                   >
-                    <div className="flex justify-between items-start mb-2">
-                      <h3 className="font-bold text-foreground">{getCategoryLabel(s.serviceCategory)}</h3>
-                      <span className="text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
+                    <div className="flex justify-between items-start mb-1">
+                      <div className="min-w-0 pr-2">
+                        <h3 className="font-bold text-foreground text-sm truncate">{s.title || getCategoryLabel(s.serviceCategory)}</h3>
+                        {s.title && (
+                          <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400">
+                            {getCategoryLabel(s.serviceCategory)}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full shrink-0">
                         {(s.distance / 1000).toFixed(1)} {isHi ? 'किमी' : 'km'}
                       </span>
                     </div>
-                    <p className="text-sm text-muted-foreground mb-3">{s.village}</p>
+                    <p className="text-xs text-muted-foreground mb-2.5">{s.providerName ? `${s.providerName} · ` : ''}{s.village}</p>
                     <div className="flex justify-between items-center text-sm">
                       <span className="font-semibold text-foreground">
-                        ₹{s.ratePerHour || s.dailyRate || s.visitCharge}
+                        ₹{s.rate ?? s.ratePerHour ?? s.dailyRate ?? s.visitCharge}
+                        {s.rateUnit ? <span className="text-[10px] text-muted-foreground font-normal">{s.rateUnit}</span> : null}
                       </span>
                       <Link
-                        to={`/services?tab=${String(s.serviceCategory || 'tractor').toLowerCase()}`}
+                        to={`/services?tab=${s.categorySlug || String(s.serviceCategory || 'tractor').toLowerCase()}`}
                         className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold text-xs"
                       >
                         {isHi ? 'बुक करें →' : 'Book Now →'}

@@ -8,7 +8,7 @@ router.get('/nearby',
   query('longitude').isNumeric().withMessage('Longitude is required'),
   query('latitude').isNumeric().withMessage('Latitude is required'),
   query('radius').optional().isNumeric(),
-  query('serviceType').optional().isIn(['Tractor', 'JCB', 'Labour', 'Electrician', 'Plumber']),
+  query('serviceType').optional().isString().trim(),
   validateRequest,
   searchController.getNearbyServices
 );
