@@ -92,58 +92,17 @@ const FeaturedSchemes = () => {
           </p>
         </div>
 
-        {/* Auto-Slide Controls & View All */}
-        <div className="flex items-center gap-2">
-          {/* Pause / Play Indicator */}
-          <button
-            onClick={() => setIsPaused(!isPaused)}
-            className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded transition-colors cursor-pointer"
-            title={isPaused ? "Resume Auto-Slide" : "Pause Auto-Slide"}
-          >
-            {isPaused ? <Play size={12} className="text-emerald-500" /> : <Pause size={12} />}
-          </button>
-
-          {/* Prev/Next Buttons */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={handlePrev}
-              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-900 rounded text-slate-500 transition-colors cursor-pointer"
-              title="Previous Scheme"
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <button
-              onClick={handleNext}
-              className="p-1 hover:bg-slate-100 dark:hover:bg-slate-900 rounded text-slate-500 transition-colors cursor-pointer"
-              title="Next Scheme"
-            >
-              <ChevronRight size={14} />
-            </button>
-          </div>
-
-          <Link to="/schemes" className="text-xs font-bold text-primary hover:underline ml-1">
-            {t('dashboard.viewMore')}
-          </Link>
-        </div>
+        <Link to="/schemes" className="text-xs font-bold text-primary hover:underline shrink-0">
+          {t('dashboard.viewMore')}
+        </Link>
       </header>
-
-      {/* Live Auto-Running Banner Notification */}
-      {schemes.length > 0 && (
-        <div className="mb-2.5 px-3 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/50 dark:border-emerald-900/30 rounded-xl flex items-center justify-between text-[10px] text-emerald-800 dark:text-emerald-300 font-bold">
-          <span className="flex items-center gap-1.5">
-            <Sparkles className="w-3 h-3 text-emerald-500 animate-spin-slow" />
-            <span>{isHi ? `लाइव सक्रिय योजनाएं (${schemes.length})` : `Live Auto-Scrolling Schemes (${schemes.length})`}</span>
-          </span>
-          <span className="text-[9px] text-emerald-600 font-normal">{isHi ? 'रोकने के लिए माउस ले जाएं' : 'Hover to Pause'}</span>
-        </div>
-      )}
 
       {/* Content area: Smooth Auto-Scrolling Cards */}
       <div
         ref={scrollRef}
         onTouchStart={() => setIsPaused(true)}
         onTouchEnd={() => setIsPaused(false)}
-        className="flex-1 space-y-2.5 max-h-[260px] overflow-y-auto no-scrollbar py-1 relative"
+        className="flex-1 space-y-2.5 max-h-[290px] overflow-y-auto no-scrollbar py-1 relative"
       >
         {loading ? (
           <div className="space-y-3 py-2">
