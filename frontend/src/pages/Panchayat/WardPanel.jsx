@@ -1,0 +1,426 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  ShieldCheck, CheckCircle2, Clock, AlertCircle, ExternalLink, Megaphone, Search, RefreshCw,
+  LayoutDashboard, BarChart3, FileSpreadsheet
+} from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import api from '../../api/axios';
+import ConsoleLayout from '../../components/layout/ConsoleLayout';
+import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
+
+const STATUS_BADGE = {
+  Submitted: 'bg-amber-500/10 text-amber-700 border-amber-500/30 dark:text-amber-300',
+  'In Progress': 'bg-sky-500/10 text-sky-700 border-sky-500/30 dark:text-sky-300',
+  Resolved: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30 dark:text-emerald-300',
+};
+
+const WardPanel = ({ standalone = true }) => {
+  const { i18n } = useTranslation();
+  const isHi = i18n.language?.startsWith('hi');
+  const statusLabel = (s) => {
+    if (!isHi) return s;
+    if (s === 'Submitted') return 'लंबित';
+    if (s === 'In Progress') return 'प्रगति पर';
+    if (s === 'Resolved') return 'निस्तारित';
+    return s;
+  };
+  const navigate = useNavigate();
+
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [loading, setLoading] = useState(true);
+  const [officer, setOfficer] = useState(null);
+  const [needsAssignment, setNeedsAssignment] = useState(false);
+  const [stats, setStats] = useState({ total: 0, submitted: 0, inProgress: 0, resolved: 0 });
+  const [complaints, setComplaints] = useState([]);
+  const [notices, setNotices] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [verifyRemarks, setVerifyRemarks] = useState({});
+  const [verifyingId, setVerifyingId] = useState(null);
+
+  const loadWard = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/complaints/my-panchayat');
+      setOfficer(res.data?.officer || null);
+      setNeedsAssignment(Boolean(res.data?.needsAssignment));
+      setStats(res.data?.stats || { total: 0, submitted: 0, inProgress: 0, resolved: 0 });
+      const list = res.data?.data || [];
+      setComplaints(list);
+      setNotices(res.data?.notices || []);
+      const r = {};
+      list.forEach((c) => { r[c._id] = c.wardVerification?.remark || ''; });
+      setVerifyRemarks(r);
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'वार्ड पैनल लोड नहीं हो सका' : 'Failed to load Ward Member Panel'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    document.title = isHi ? 'वार्ड सदस्य पैनल | ग्राम साथी' : 'Ward Member Panel | GramSathi';
+    loadWard();
+  }, [loadWard, isHi]);
+
+  const handleVerify = async (id) => {
+    try {
+      setVerifyingId(id);
+      await api.put(`/complaints/${id}/ward-verify`, {
+        remark: verifyRemarks[id] || (isHi ? 'वार्ड सदस्य द्वारा स्थलीय जांच पूर्ण' : 'Site inspected & verified by Ward Member'),
+      });
+      toast.success(isHi ? 'स्थलीय सत्यापन ग्राम प्रधान व सचिव को भेजा गया!' : 'Ground verification submitted to Pradhan & Sachiv!');
+      loadWard();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'सत्यापन विफल रहा' : 'Verification failed'));
+    } finally {
+      setVerifyingId(null);
+    }
+  };
+
+  const filteredComplaints = complaints.filter((c) => {
+    if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (c.ticketId || '').toLowerCase().includes(q) ||
+      (c.category || '').toLowerCase().includes(q) ||
+      (c.description || '').toLowerCase().includes(q)
+    );
+  });
+
+  const navItems = [
+    { id: 'dashboard', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
+    { id: 'complaints', label: isHi ? 'शिकायत सत्यापन' : 'Ground Verification', count: stats.total, icon: ShieldCheck },
+    { id: 'notices', label: isHi ? 'पंचायत सूचनाएं' : 'Panchayat Notices', count: notices.length, icon: Megaphone },
+    { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
+    { id: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports', count: null, icon: FileSpreadsheet },
+  ];
+
+  const categoryCounts = complaints.reduce((acc, c) => {
+    const key = c.category || (isHi ? 'अन्य' : 'Other');
+    acc[key] = (acc[key] || 0) + 1;
+    return acc;
+  }, {});
+  const barData = Object.entries(categoryCounts).map(([name, value]) => ({ name, value }));
+  const pieData = [
+    { name: isHi ? 'लंबित' : 'Submitted', value: stats.submitted },
+    { name: isHi ? 'प्रगति पर' : 'In Progress', value: stats.inProgress },
+    { name: isHi ? 'निस्तारित' : 'Resolved', value: stats.resolved },
+  ];
+
+  const drillToComplaints = (status) => {
+    setStatusFilter(status);
+    setActiveTab('complaints');
+  };
+
+  const wardKpis = [
+    { label: isHi ? 'वार्ड की शिकायतें' : 'Ward Issues', value: stats.total, tone: 'text-violet-600', onClick: () => drillToComplaints('all') },
+    { label: isHi ? 'लंबित' : 'Submitted', value: stats.submitted, tone: 'text-amber-600', onClick: () => drillToComplaints('Submitted') },
+    { label: isHi ? 'प्रगति पर' : 'In Progress', value: stats.inProgress, tone: 'text-sky-600', onClick: () => drillToComplaints('In Progress') },
+    { label: isHi ? 'निस्तारित' : 'Resolved', value: stats.resolved, tone: 'text-emerald-600', onClick: () => drillToComplaints('Resolved') },
+  ];
+
+  const embeddedHeader = (
+    <div className="bg-card rounded-xl border border-border px-4 py-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+      <div className="flex items-center gap-2.5">
+        <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+          <ShieldCheck className="w-4 h-4" />
+        </div>
+        <div>
+          <h2 className="text-sm font-extrabold text-foreground leading-tight">
+            {isHi ? `वार्ड सदस्य पैनल${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}` : `Ward Panel${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}`}
+          </h2>
+          <p className="text-[11px] text-muted-foreground">
+            {officer?.village ? `${officer.village}${officer?.district ? `, ${officer.district}` : ''}` : (isHi ? 'सभी वार्ड (एडमिन व्यू)' : 'All Wards (Admin View)')}
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1 p-1 bg-muted/50 rounded-lg border border-border overflow-x-auto">
+          {navItems.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {tab.label}{tab.count !== null && tab.count !== undefined ? ` (${tab.count})` : ''}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={loadWard}
+          className="p-1.5 rounded-lg border border-border bg-background hover:bg-muted text-foreground cursor-pointer"
+          title={isHi ? 'ताज़ा करें' : 'Refresh'}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+    </div>
+  );
+
+  const body = (
+    <div className="space-y-2.5">
+      {!standalone && embeddedHeader}
+      {needsAssignment && (
+        <div className="bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2 text-xs text-amber-800 dark:text-amber-300 flex items-center justify-between gap-2">
+          <span>
+            {isHi
+              ? 'आपका वार्ड/गाँव अभी प्रोफ़ाइल में सेट नहीं है। पहले प्रोफ़ाइल में अपना गाँव व वार्ड नंबर सेव करें।'
+              : 'Your Ward Member account has no Village/Ward assigned yet. Update your Profile first.'}
+          </span>
+          <button type="button" onClick={() => navigate('/profile')} className="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[11px] shrink-0 cursor-pointer">
+            {isHi ? 'प्रोफ़ाइल खोलें' : 'Open Profile'}
+          </button>
+        </div>
+      )}
+
+      {/* KPI Row (shown on operational tabs; Dashboard/Analytics render their own rich KPIs) */}
+      {activeTab !== 'dashboard' && activeTab !== 'analytics' && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {[
+          { label: isHi ? 'वार्ड की शिकायतें' : 'Ward Issues', value: stats.total, icon: AlertCircle, tone: 'bg-violet-500/10 text-violet-600', status: 'all' },
+          { label: isHi ? 'लंबित' : 'Pending', value: stats.submitted, icon: AlertCircle, tone: 'bg-amber-500/10 text-amber-600', status: 'Submitted' },
+          { label: isHi ? 'प्रगति पर' : 'In Progress', value: stats.inProgress, icon: Clock, tone: 'bg-sky-500/10 text-sky-600', status: 'In Progress' },
+          { label: isHi ? 'निस्तारित' : 'Resolved', value: stats.resolved, icon: CheckCircle2, tone: 'bg-emerald-500/10 text-emerald-600', status: 'Resolved' },
+        ].map((k) => {
+          const Icon = k.icon;
+          return (
+            <button
+              key={k.label}
+              type="button"
+              onClick={() => drillToComplaints(k.status)}
+              className="bg-card p-2.5 rounded-xl border border-border flex items-center gap-2.5 shadow-xs cursor-pointer hover:border-emerald-400 hover:shadow-sm transition-all text-left"
+            >
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${k.tone}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase">{k.label}</p>
+                <p className="text-lg font-black text-foreground leading-tight">{k.value}</p>
+              </div>
+            </button>
+          );
+        })}
+        </div>
+      )}
+
+      {activeTab === 'complaints' && (
+        <div className="bg-card rounded-xl border border-border p-3 shadow-xs space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isHi ? 'टिकट ID या समस्या खोजें...' : 'Search by Ticket ID or issue...'}
+                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground font-semibold cursor-pointer"
+            >
+              <option value="all">{isHi ? 'सभी स्थिति' : 'All Statuses'}</option>
+              <option value="Submitted">{isHi ? 'लंबित' : 'Submitted'}</option>
+              <option value="In Progress">{isHi ? 'प्रगति पर' : 'In Progress'}</option>
+              <option value="Resolved">{isHi ? 'निस्तारित' : 'Resolved'}</option>
+            </select>
+          </div>
+
+          {filteredComplaints.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'आपके वार्ड में अभी कोई शिकायत नहीं है।' : 'No complaints assigned to your ward right now.'}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {filteredComplaints.map((c) => (
+                <div key={c._id} className="rounded-xl border border-border bg-secondary/15 p-3 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-mono font-extrabold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">{c.ticketId}</span>
+                        <span className="text-xs font-bold text-foreground">{c.category}</span>
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${STATUS_BADGE[c.status] || STATUS_BADGE.Submitted}`}>{statusLabel(c.status)}</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{c.village}{c.wardNumber ? ` · ${c.wardNumber}` : ''}</p>
+                    </div>
+                    {c.gps?.lat && c.gps?.lng && (
+                      <a href={`https://www.google.com/maps?q=${c.gps.lat},${c.gps.lng}`} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-sky-600 inline-flex items-center gap-1">
+                        <ExternalLink className="w-3 h-3" /> {isHi ? 'मैप' : 'Map'}
+                      </a>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-foreground">{c.description}</p>
+
+                  {c.wardVerification?.verified && (
+                    <div className="text-[11px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-2.5 py-1.5 rounded-lg border border-emerald-500/20">
+                      <strong>{isHi ? 'सत्यापित:' : 'Verified:'}</strong> {c.wardVerification.remark}
+                    </div>
+                  )}
+
+                  <div className="pt-2 border-t border-border/60 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={verifyRemarks[c._id] ?? ''}
+                      onChange={(e) => setVerifyRemarks((prev) => ({ ...prev, [c._id]: e.target.value }))}
+                      placeholder={isHi ? 'ग्राम प्रधान / सचिव के लिए स्थलीय जांच टिप्पणी...' : 'Enter ground inspection note for Pradhan / Sachiv...'}
+                      className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background text-foreground"
+                    />
+                    <button
+                      type="button"
+                      disabled={verifyingId === c._id}
+                      onClick={() => handleVerify(c._id)}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+                    >
+                      {c.wardVerification?.verified
+                        ? (isHi ? 'सत्यापन अपडेट करें' : 'Update Verification')
+                        : (isHi ? 'साइट सत्यापित करें' : 'Mark Site Verified')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'notices' && (
+        <div className="bg-card rounded-xl border border-border p-3 shadow-xs space-y-2">
+          <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground border-b border-border/60 pb-2">
+            {isHi ? `पंचायत सूचनाएं (${notices.length})` : `Panchayat Notices (${notices.length})`}
+          </h3>
+          {notices.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'अभी कोई सक्रिय सूचना नहीं है।' : 'No active notices'}
+            </div>
+          ) : (
+            notices.map((n) => (
+              <div key={n._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-0.5">
+                <h4 className="text-xs font-bold text-foreground">{n.title}</h4>
+                <p className="text-[11px] text-muted-foreground">{n.content}</p>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === 'dashboard' && (
+        <RoleDashboardView
+          title={isHi ? `वार्ड सदस्य डैशबोर्ड${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}` : `Ward Member Dashboard${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}`}
+          subtitle={
+            officer?.village
+              ? `${officer.village}${officer?.wardNumber ? ` · ${officer.wardNumber}` : ''}${officer?.district ? `, ${officer.district}` : ''}`
+              : (isHi ? 'वार्ड शिकायतों व सत्यापन का त्वरित अवलोकन' : 'Quick overview of ward complaints & field verification')
+          }
+          kpis={wardKpis}
+          recentTitle={isHi ? 'ताज़ा वार्ड शिकायतें' : 'Recent Ward Complaints'}
+          recentItems={complaints.slice(0, 5).map((c) => ({
+            id: c._id,
+            title: `${c.ticketId || ''} · ${c.category || (isHi ? 'शिकायत' : 'Complaint')}`,
+            meta: `${c.village || ''}${c.description ? ` — ${c.description}` : ''}`,
+            badge: statusLabel(c.status),
+          }))}
+          quickActions={[
+            { label: isHi ? 'शिकायत सत्यापन' : 'Verify Complaints', onClick: () => setActiveTab('complaints') },
+            { label: isHi ? 'विश्लेषण देखें' : 'View Analytics', onClick: () => setActiveTab('analytics') },
+            { label: isHi ? 'रिपोर्ट डाउनलोड' : 'Download Reports', onClick: () => setActiveTab('reports') },
+          ]}
+          highlights={[
+            {
+              label: isHi ? 'साइट सत्यापित शिकायतें' : 'Site Verified Issues',
+              value: complaints.filter((c) => c.wardVerification?.verified).length,
+            },
+            {
+              label: isHi ? 'सत्यापन लंबित' : 'Pending Verification',
+              value: complaints.filter((c) => !c.wardVerification?.verified).length,
+            },
+            {
+              label: isHi ? 'सक्रिय पंचायत सूचनाएं' : 'Active Notices',
+              value: notices.length,
+            },
+          ]}
+        />
+      )}
+
+      {activeTab === 'analytics' && (
+        <RoleAnalyticsView
+          title={isHi ? 'वार्ड सदस्य विश्लेषण' : 'Ward Member Analytics'}
+          subtitle={
+            officer?.village
+              ? `${officer.village}${officer?.wardNumber ? ` · ${officer.wardNumber}` : ''}${officer?.district ? `, ${officer.district}` : ''}`
+              : (isHi ? 'वार्ड शिकायतों व सत्यापन का विश्लेषण' : 'Ward complaints & verification analytics')
+          }
+          kpis={wardKpis}
+          barTitle={isHi ? 'श्रेणीवार वार्ड शिकायतें' : 'Ward Issues by Category'}
+          barData={barData}
+          pieTitle={isHi ? 'स्थिति वितरण' : 'Status Distribution'}
+          pieData={pieData}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <RoleReportsView
+          title={isHi ? 'वार्ड सदस्य रिपोर्ट' : 'Ward Member Reports'}
+          subtitle={
+            officer?.village
+              ? `${officer.village}${officer?.wardNumber ? ` · ${officer.wardNumber}` : ''}${officer?.district ? `, ${officer.district}` : ''}`
+              : (isHi ? 'सभी वार्ड शिकायतों की विस्तृत रिपोर्ट व निर्यात' : 'Detailed ward complaints report & export')
+          }
+          filename="ward-panel-report"
+          kpis={wardKpis}
+          columns={[
+            { key: 'ticketId', label: isHi ? 'टिकट ID' : 'Ticket ID' },
+            { key: 'category', label: isHi ? 'श्रेणी' : 'Category' },
+            { key: 'village', label: isHi ? 'गाँव' : 'Village' },
+            { key: 'status', label: isHi ? 'स्थिति' : 'Status', accessor: (r) => statusLabel(r.status) },
+            {
+              key: 'wardVerification',
+              label: isHi ? 'वार्ड सत्यापन' : 'Ward Verification',
+              accessor: (r) => (r.wardVerification?.verified ? (isHi ? 'सत्यापित' : 'Verified') : (isHi ? 'लंबित' : 'Pending')),
+            },
+            {
+              key: 'createdAt',
+              label: isHi ? 'तिथि' : 'Date',
+              accessor: (r) => (r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN') : '—'),
+            },
+          ]}
+          rows={complaints}
+        />
+      )}
+    </div>
+  );
+
+  if (!standalone) return body;
+
+  return (
+    <ConsoleLayout
+      consoleTitle={isHi ? `वार्ड सदस्य पैनल${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}` : `Ward Panel${officer?.wardNumber ? ` (${officer.wardNumber})` : ''}`}
+      sectionLabel={isHi ? 'वार्ड प्रबंधन' : 'Ward Console'}
+      locationTitle={officer?.village || (isHi ? 'असाइन नहीं' : 'Unassigned')}
+      locationSub={[officer?.wardNumber, officer?.district].filter(Boolean).join(' · ')}
+      navItems={navItems}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      onRefresh={loadWard}
+      loading={loading}
+      extraFooterLink={{ to: '/panchayat', label: isHi ? 'पब्लिक पंचायत पोर्टल' : 'Public Portal' }}
+      avatarLetter={officer?.name || 'W'}
+    >
+      {body}
+    </ConsoleLayout>
+  );
+};
+
+export default WardPanel;

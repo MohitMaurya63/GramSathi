@@ -1,0 +1,445 @@
+require('dotenv').config();
+const mongoose = require('mongoose');
+const User = require('../src/models/User');
+const PanchayatComplaint = require('../src/models/PanchayatComplaint');
+const PanchayatWork = require('../src/models/PanchayatWork');
+const CitizenServiceLog = require('../src/models/CitizenServiceLog');
+const Tractor = require('../src/models/Tractor');
+const Booking = require('../src/models/Booking');
+const EmergencyContact = require('../src/models/EmergencyContact');
+const LocalJob = require('../src/models/LocalJob');
+const MarketplaceListing = require('../src/models/MarketplaceListing');
+
+const DEFAULT_PASS = 'GramSathi@123';
+
+const ROLE_USERS = [
+  {
+    name: 'Rajeshwari Prasad Tiwari',
+    email: 'admin@gramsathi.in',
+    mobile: '9839000001',
+    role: 'admin',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 1'
+  },
+  {
+    name: 'Dr. Arvind Kumar Singh',
+    email: 'state@gramsathi.in',
+    mobile: '9839000002',
+    role: 'state_admin',
+    state: 'Uttar Pradesh',
+    district: 'Lucknow',
+    block: 'Chinhat',
+    village: 'Gomti Nagar'
+  },
+  {
+    name: 'Neha Verma IAS',
+    email: 'district@gramsathi.in',
+    mobile: '9839000003',
+    role: 'district_admin',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Gonda HQ'
+  },
+  {
+    name: 'Suresh Chandra Yadav (BDO)',
+    email: 'block@gramsathi.in',
+    mobile: '9839000004',
+    role: 'block_admin',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Paraspur'
+  },
+  {
+    name: 'Ramesh Kumar Mishra',
+    email: 'pradhan@gramsathi.in',
+    mobile: '9839000005',
+    role: 'panchayat_admin',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 1'
+  },
+  {
+    name: 'Anil Kumar Shukla',
+    email: 'sachiv@gramsathi.in',
+    mobile: '9839000006',
+    role: 'sachiv',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 2'
+  },
+  {
+    name: 'Sunita Devi',
+    email: 'ward@gramsathi.in',
+    mobile: '9839000007',
+    role: 'ward_member',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 3'
+  },
+  {
+    name: 'Harishankar Dubey',
+    email: 'lekhpal@gramsathi.in',
+    mobile: '9839000008',
+    role: 'lekhpal',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur'
+  },
+  {
+    name: 'Vikram Singh (VLE)',
+    email: 'csc@gramsathi.in',
+    mobile: '9839000009',
+    role: 'csc_operator',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur'
+  },
+  {
+    name: 'Dr. Pankaj Pandey',
+    email: 'krishi@gramsathi.in',
+    mobile: '9839000010',
+    role: 'krishi_expert',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur'
+  },
+  {
+    name: 'Rekha Sharma (ASHA)',
+    email: 'health@gramsathi.in',
+    mobile: '9839000011',
+    role: 'health_worker',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur'
+  },
+  {
+    name: 'Mahendra Pratap Singh',
+    email: 'provider@gramsathi.in',
+    mobile: '9839000012',
+    role: 'provider',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 4'
+  },
+  {
+    name: 'Ramkripal Verma',
+    email: 'kisan@gramsathi.in',
+    mobile: '9839000013',
+    role: 'user',
+    state: 'Uttar Pradesh',
+    district: 'Gonda',
+    block: 'Paraspur',
+    village: 'Andupur',
+    wardNumber: 'Ward 3'
+  }
+];
+
+async function run() {
+  await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/gramsathi');
+  console.log('Connected to MongoDB');
+
+  const userMap = {};
+  for (const u of ROLE_USERS) {
+    let existing = await User.findOne({ email: u.email });
+    if (!existing) {
+      existing = new User({
+        ...u,
+        password: DEFAULT_PASS,
+        status: 'active',
+        verification: u.role !== 'user' && u.role !== 'admin' ? { requestedRole: u.role, status: 'approved', verifiedAt: new Date() } : { status: 'unsubmitted' }
+      });
+      await existing.save();
+    }
+    userMap[u.role] = existing;
+  }
+
+  const citizen = userMap.user;
+  const pradhan = userMap.panchayat_admin;
+  const provider = userMap.provider;
+  const csc = userMap.csc_operator;
+
+  // 1. Seed realistic Panchayat Complaints if < 4 exist
+  if ((await PanchayatComplaint.countDocuments()) < 4) {
+    const sampleComplaints = [
+      {
+        ticketId: 'GS-2026-1001',
+        user: citizen._id,
+        reporterName: citizen.name,
+        reporterMobile: citizen.mobile,
+        category: 'Water / Handpump',
+        state: 'Uttar Pradesh',
+        district: 'Gonda',
+        block: 'Paraspur',
+        village: 'Andupur',
+        wardNumber: 'Ward 3',
+        description: 'Primary school ke paas India Mark II handpump 4 din se kharab hai.',
+        status: 'Submitted'
+      },
+      {
+        ticketId: 'GS-2026-1002',
+        user: citizen._id,
+        reporterName: citizen.name,
+        reporterMobile: citizen.mobile,
+        category: 'Road / Kharanja',
+        state: 'Uttar Pradesh',
+        district: 'Gonda',
+        block: 'Paraspur',
+        village: 'Andupur',
+        wardNumber: 'Ward 2',
+        description: 'Purab mohalla link road par jal-bharav aur gaddhe ki marammat zaroori hai.',
+        status: 'In Progress',
+        officialRemark: 'JE aur Ward member dwara sthal nirikshan kar liya gaya hai.'
+      },
+      {
+        ticketId: 'GS-2026-1003',
+        user: citizen._id,
+        reporterName: 'Kamla Devi',
+        reporterMobile: '9839000099',
+        category: 'Electricity / Streetlight',
+        state: 'Uttar Pradesh',
+        district: 'Gonda',
+        block: 'Paraspur',
+        village: 'Andupur',
+        wardNumber: 'Ward 1',
+        description: 'Panchayat Bhawan chauraha ki solar streetlight battery badal di gayi.',
+        status: 'Resolved',
+        officialRemark: 'Nayi LED solar light lagwa di gayi hai.',
+        resolvedBy: pradhan._id,
+        resolvedAt: new Date()
+      },
+      {
+        ticketId: 'GS-2026-1004',
+        user: citizen._id,
+        reporterName: 'Brijesh Kumar',
+        reporterMobile: '9839000098',
+        category: 'Sanitation / Nali',
+        state: 'Uttar Pradesh',
+        district: 'Gonda',
+        block: 'Paraspur',
+        village: 'Andupur',
+        wardNumber: 'Ward 3',
+        description: 'Ward 3 mukhya nali ki safai aur kachra uthan.',
+        status: 'Resolved',
+        resolvedBy: pradhan._id,
+        resolvedAt: new Date()
+      }
+    ];
+    for (const c of sampleComplaints) {
+      await PanchayatComplaint.updateOne({ ticketId: c.ticketId }, { $setOnInsert: c }, { upsert: true });
+    }
+  }
+
+  // 2. Seed Panchayat Vikas Karya if empty
+  if ((await PanchayatWork.countDocuments()) === 0) {
+    await PanchayatWork.insertMany([
+      {
+        title: 'Andupur Link Road Interlocking Kharanja (450m)',
+        category: 'Road / Kharanja',
+        budget: 485000,
+        spent: 310000,
+        progress: 65,
+        status: 'Ongoing',
+        contractor: 'Maa Durga Gramin Nirman',
+        village: 'Andupur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        wardNumber: 'Ward 2',
+        createdBy: pradhan._id
+      },
+      {
+        title: 'Solar High-Mast Streetlight Installation (12 Units)',
+        category: 'Solar / Streetlight',
+        budget: 240000,
+        spent: 240000,
+        progress: 100,
+        status: 'Completed',
+        contractor: 'Awadh Solar Solutions',
+        village: 'Andupur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        wardNumber: 'Ward 1',
+        createdBy: pradhan._id
+      }
+    ]);
+  }
+
+  // 3. Seed CSC & Krishi Logs if empty
+  if ((await CitizenServiceLog.countDocuments()) === 0) {
+    await CitizenServiceLog.insertMany([
+      {
+        logType: 'csc_application',
+        citizenName: 'Ramkripal Verma',
+        citizenMobile: '9839000013',
+        schemeOrCrop: 'PM-KISAN e-KYC & Land Seeding',
+        details: 'Khatauni upload aur Aadhaar e-KYC verified',
+        status: 'Approved',
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        createdBy: csc._id,
+        handledBy: csc._id
+      },
+      {
+        logType: 'csc_application',
+        citizenName: 'Savitri Devi',
+        citizenMobile: '9839000055',
+        schemeOrCrop: 'Ayushman Bharat Golden Card',
+        details: 'Family ID verification in progress',
+        status: 'In Review',
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        createdBy: csc._id,
+        handledBy: csc._id
+      },
+      {
+        logType: 'crop_query',
+        citizenName: 'Ramkripal Verma',
+        citizenMobile: '9839000013',
+        schemeOrCrop: 'Wheat (HD-2967)',
+        details: 'Patti par peela-pan aur rust ke lakshan dikh rahe hain, upay batayein.',
+        status: 'Submitted',
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        createdBy: citizen._id
+      }
+    ]);
+  }
+
+  // 4. Seed Tractor Listing + Bookings if empty
+  let tractor = await Tractor.findOne({ owner: provider._id });
+  if (!tractor) {
+    tractor = await Tractor.create({
+      owner: provider._id,
+      tractorType: 'Mahindra 575 DI XP Plus (Rotavator + Trolley)',
+      ratePerHour: 750,
+      village: 'Andupur',
+      block: 'Paraspur',
+      district: 'Gonda',
+      state: 'Uttar Pradesh',
+      status: 'approved',
+      isAvailable: true
+    });
+  }
+
+  if ((await Booking.countDocuments()) === 0) {
+    await Booking.insertMany([
+      {
+        user: citizen._id,
+        serviceType: 'Tractor',
+        providerId: tractor._id,
+        providerUserId: provider._id,
+        bookingDate: new Date(),
+        durationHours: 3,
+        totalAmount: 2250,
+        address: 'Ward 3, Near Shiv Mandir, Andupur, Gonda',
+        status: 'completed',
+        paymentMethod: 'UPI Direct',
+        paymentStatus: 'paid',
+        notes: '2 bigha khet ki jutai (Rotavator)'
+      },
+      {
+        user: citizen._id,
+        serviceType: 'Tractor',
+        providerId: tractor._id,
+        providerUserId: provider._id,
+        bookingDate: new Date(Date.now() + 86400000),
+        durationHours: 2,
+        totalAmount: 1500,
+        address: 'Ward 2, Andupur, Paraspur, Gonda',
+        status: 'pending',
+        paymentMethod: 'Cash',
+        paymentStatus: 'unpaid',
+        notes: 'Gehu buai ke liye'
+      }
+    ]);
+  }
+
+  // 5. Seed Emergency Contacts if empty
+  if ((await EmergencyContact.countDocuments()) === 0) {
+    await EmergencyContact.insertMany([
+      { name: 'UP Police Emergency Dial 112', category: 'Police', number: '112', village: 'Andupur', district: 'Gonda', status: 'active' },
+      { name: '108 Government Ambulance', category: 'Ambulance', number: '108', village: 'Andupur', district: 'Gonda', status: 'active' },
+      { name: 'CHC Paraspur Health Center', category: 'Hospital', number: '05262-242108', village: 'Paraspur', district: 'Gonda', status: 'active' },
+      { name: 'Paraspur Power Sub-Station', category: 'Electricity', number: '1912', village: 'Paraspur', district: 'Gonda', status: 'active' }
+    ]);
+  }
+
+  // 6. Seed Local Jobs & Marketplace if empty
+  if ((await LocalJob.countDocuments()) === 0) {
+    await LocalJob.insertMany([
+      {
+        role: 'Tractor & Harvester Operator',
+        company: 'Andupur Krishi Seva Kendra',
+        location: 'Paraspur, Gonda',
+        salary: '₹14,000 / month',
+        type: 'Full Time',
+        qualification: 'Valid Tractor Driving License & 2 yrs exp',
+        desc: 'Seasonal rotavator, cultivator and trolley operation across nearby panchayats.',
+        contactPhone: '9839000012'
+      },
+      {
+        role: 'CSC Computer & Data Entry Assistant',
+        company: 'Jan Seva Kendra Andupur',
+        location: 'Andupur, Gonda',
+        salary: '₹9,500 / month',
+        type: 'Full Time',
+        qualification: '12th Pass + CCC / Hindi-English Typing',
+        desc: 'Assist villagers with PM-KISAN, Ayushman, income/caste certificates.',
+        contactPhone: '9839000009'
+      }
+    ]);
+  }
+
+  if ((await MarketplaceListing.countDocuments()) === 0) {
+    await MarketplaceListing.insertMany([
+      {
+        title: 'Certified Wheat Seed (HD-2967) - 40kg Bag',
+        price: '₹1,450 / bag',
+        location: 'Andupur, Paraspur, Gonda',
+        category: 'Agriculture',
+        sellerName: 'Mahendra Pratap Singh',
+        contactPhone: '9839000012',
+        description: 'High-yield disease-resistant certified wheat seed, fresh harvest.'
+      },
+      {
+        title: 'Murrah Buffalo (2nd Lactation, 14L Milk/day)',
+        price: '₹78,000',
+        location: 'Paraspur, Gonda',
+        category: 'Livestock',
+        sellerName: 'Ramkripal Verma',
+        contactPhone: '9839000013',
+        description: 'Healthy Murrah buffalo with calf, vaccinated and good milking record.'
+      }
+    ]);
+  }
+
+  console.log('✅ All 14 role accounts and realistic domain data seeded successfully!');
+  await mongoose.disconnect();
+}
+
+run().catch((err) => {
+  console.error('Seed error:', err);
+  process.exit(1);
+});

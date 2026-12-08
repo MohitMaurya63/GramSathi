@@ -1,0 +1,984 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import api from '../../api/axios';
+import { toast } from 'react-hot-toast';
+import {
+  FileText, Plus, Edit2, Trash2, X, Eye, Copy,
+  Megaphone, Newspaper, LayoutGrid, RefreshCw, Search,
+  MapPin, Calendar, ExternalLink, ShieldCheck, Fuel, Coins,
+  LayoutList, Sparkles, CheckCircle2, Clock
+} from 'lucide-react';
+import Button from '../../components/ui/Button';
+import ImageUpload from '../../components/common/ImageUpload';
+import { AdminSchemes } from './AdminDataPages';
+
+const AdminCMS = () => {
+  const { i18n } = useTranslation();
+  const isHi = i18n.language?.startsWith('hi');
+  const [activeTab, setActiveTab] = useState('banner');
+  const [contentList, setContentList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [previewItem, setPreviewItem] = useState(null);
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
+
+  // Filters & view mode for content tabs
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // all | active | draft
+  const [viewMode, setViewMode] = useState('table'); // table | grid
+
+  // Form state
+  const [formData, setFormData] = useState({
+    title: '',
+    content: '',
+    link: '',
+    expiryDate: '',
+    isActive: true,
+    village: '',
+    author: 'Admin'
+  });
+  const [images, setImages] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Fuel states
+  const [fuelData, setFuelData] = useState({ petrol: '', diesel: '', cng: '', lpg: '' });
+  const [fuelLoading, setFuelLoading] = useState(false);
+  const [fuelSaving, setFuelSaving] = useState(false);
+
+  // Metals states
+  const [metalsData, setMetalsData] = useState({ gold24K: '', gold22K: '', silver: '' });
+  const [metalsLoading, setMetalsLoading] = useState(false);
+  const [metalsSaving, setMetalsSaving] = useState(false);
+
+  const isContentTab = !['schemes', 'fuel', 'metals'].includes(activeTab);
+
+  const fetchCMSContent = async () => {
+    try {
+      setLoading(true);
+      let res;
+      if (activeTab === 'announcement') {
+        res = await api.get('/dashboard/admin/announcements');
+        setContentList(Array.isArray(res.data) ? res.data : res.data?.data || []);
+      } else {
+        res = await api.get(`/cms?type=${activeTab}`);
+        setContentList(res.data?.data || []);
+      }
+    } catch (err) {
+      toast.error(isHi ? 'CMS सामग्री सूची लोड करने में विफल' : 'Failed to load CMS content list');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    if (isContentTab) {
+      fetchCMSContent();
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (activeTab === 'metals') {
+      const fetchMetals = async () => {
+        try {
+          setMetalsLoading(true);
+          const res = await api.get('/dashboard/metals');
+          setMetalsData({
+            gold24K: res.data.gold24K ?? '',
+            gold22K: res.data.gold22K ?? '',
+            silver: res.data.silver ?? ''
+          });
+        } catch {
+          toast.error(isHi ? 'धातु की कीमतें लोड करने में विफल' : 'Failed to load metal prices');
+        } finally {
+          setMetalsLoading(false);
+        }
+      };
+      fetchMetals();
+    }
+
+    if (activeTab === 'fuel') {
+      const fetchFuel = async () => {
+        try {
+          setFuelLoading(true);
+          const res = await api.get('/dashboard/fuel');
+          setFuelData({
+            petrol: res.data.petrol ?? '',
+            diesel: res.data.diesel ?? '',
+            cng: res.data.cng ?? '',
+            lpg: res.data.lpg ?? ''
+          });
+        } catch {
+          toast.error(isHi ? 'ईंधन की कीमतें लोड करने में विफल' : 'Failed to load fuel prices');
+        } finally {
+          setFuelLoading(false);
+        }
+      };
+      fetchFuel();
+    }
+  }, [activeTab]);
+
+  const filteredList = useMemo(() => {
+    return contentList.filter((item) => {
+      if (statusFilter === 'active' && !item.isActive) return false;
+      if (statusFilter === 'draft' && item.isActive) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const hay = `${item.title || ''} ${item.content || ''} ${item.village || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [contentList, searchQuery, statusFilter]);
+
+  const activeCount = useMemo(() => contentList.filter((i) => i.isActive).length, [contentList]);
+  const draftCount = contentList.length - activeCount;
+
+  const handleOpenAdd = () => {
+    setSelectedItem(null);
+    setFormData({
+      title: '',
+      content: '',
+      link: '',
+      expiryDate: '',
+      isActive: true,
+      village: '',
+      author: 'Admin'
+    });
+    setImages([]);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (item) => {
+    setSelectedItem(item);
+    setFormData({
+      title: item.title || '',
+      content: item.content || '',
+      link: item.link || '',
+      expiryDate: item.expiryDate ? new Date(item.expiryDate).toISOString().split('T')[0] : '',
+      isActive: item.isActive !== undefined ? item.isActive : true,
+      village: item.village || '',
+      author: item.author || 'Admin'
+    });
+    setImages(item.imageUrl ? [item.imageUrl] : []);
+    setIsModalOpen(true);
+  };
+
+  const handleDuplicate = (item) => {
+    setSelectedItem(null);
+    setFormData({
+      title: `${item.title || ''} (${isHi ? 'कॉपी' : 'Copy'})`,
+      content: item.content || '',
+      link: item.link || '',
+      expiryDate: item.expiryDate ? new Date(item.expiryDate).toISOString().split('T')[0] : '',
+      isActive: false,
+      village: item.village || '',
+      author: item.author || 'Admin'
+    });
+    setImages(item.imageUrl ? [item.imageUrl] : []);
+    setIsModalOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+    try {
+      if (activeTab === 'announcement') {
+        await api.delete(`/dashboard/admin/announcements/${deleteId}`);
+      } else {
+        await api.delete(`/cms/${deleteId}`);
+      }
+      toast.success(isHi ? 'सामग्री सफलतापूर्वक हटाई गई' : 'Content deleted successfully');
+      setDeleteId(null);
+      fetchCMSContent();
+    } catch {
+      toast.error(isHi ? 'सामग्री हटाने में विफल' : 'Failed to delete content');
+    }
+  };
+
+  const handleToggleStatus = async (item) => {
+    try {
+      const updatedStatus = !item.isActive;
+      if (activeTab === 'announcement') {
+        await api.put(`/dashboard/admin/announcements/${item._id}`, { isActive: updatedStatus });
+      } else {
+        await api.put(`/cms/${item._id}`, { isActive: updatedStatus });
+      }
+      toast.success(
+        isHi
+          ? updatedStatus ? 'सामग्री सक्रिय की गई' : 'सामग्री ड्राफ़्ट में भेजी गई'
+          : `Content ${updatedStatus ? 'activated' : 'moved to draft'}`
+      );
+      fetchCMSContent();
+    } catch {
+      toast.error(isHi ? 'स्थिति अपडेट करने में विफल' : 'Failed to update status');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+
+    const payload = {
+      ...formData,
+      contentType: activeTab,
+      imageUrl: images.length > 0 ? images[0] : ''
+    };
+
+    try {
+      if (activeTab === 'announcement') {
+        const annPayload = {
+          title: formData.title,
+          content: formData.content,
+          type: 'announcement',
+          village: formData.village,
+          isActive: formData.isActive,
+          expiryDate: formData.expiryDate || null
+        };
+        if (selectedItem) {
+          await api.put(`/dashboard/admin/announcements/${selectedItem._id}`, annPayload);
+          toast.success(isHi ? 'घोषणा अपडेट की गई!' : 'Announcement updated!');
+        } else {
+          await api.post('/dashboard/admin/announcements', annPayload);
+          toast.success(isHi ? 'घोषणा प्रकाशित की गई!' : 'Announcement published!');
+        }
+      } else {
+        if (selectedItem) {
+          await api.put(`/cms/${selectedItem._id}`, payload);
+          toast.success(isHi ? 'सामग्री अपडेट की गई!' : 'CMS item updated!');
+        } else {
+          await api.post('/cms', payload);
+          toast.success(isHi ? 'सामग्री जोड़ी गई!' : 'CMS item created!');
+        }
+      }
+      setIsModalOpen(false);
+      fetchCMSContent();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'सामग्री सहेजने में त्रुटि' : 'Error saving content'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveMetals = async (e) => {
+    e.preventDefault();
+    try {
+      setMetalsSaving(true);
+      await api.put('/dashboard/admin/metals', {
+        gold24K: parseFloat(metalsData.gold24K),
+        gold22K: parseFloat(metalsData.gold22K),
+        silver: parseFloat(metalsData.silver)
+      });
+      toast.success(isHi ? 'कमोडिटी दरें अपडेट की गईं!' : 'Commodity rates updated!');
+    } catch {
+      toast.error(isHi ? 'दरें सहेजने में विफल' : 'Failed to save commodity rates');
+    } finally {
+      setMetalsSaving(false);
+    }
+  };
+
+  const handleSaveFuel = async (e) => {
+    e.preventDefault();
+    try {
+      setFuelSaving(true);
+      await api.put('/dashboard/admin/fuel', {
+        petrol: parseFloat(fuelData.petrol),
+        diesel: parseFloat(fuelData.diesel),
+        cng: parseFloat(fuelData.cng),
+        lpg: parseFloat(fuelData.lpg)
+      });
+      toast.success(isHi ? 'ईंधन दरें अपडेट की गईं!' : 'Fuel rates updated!');
+    } catch {
+      toast.error(isHi ? 'ईंधन दरें सहेजने में विफल' : 'Failed to save fuel rates');
+    } finally {
+      setFuelSaving(false);
+    }
+  };
+
+  const tabs = [
+    { id: 'banner', label: isHi ? 'होमपेज बैनर' : 'Banners', icon: LayoutGrid },
+    { id: 'announcement', label: isHi ? 'घोषणाएं' : 'Announcements', icon: Megaphone },
+    { id: 'news', label: isHi ? 'गाँव समाचार' : 'Village News', icon: Newspaper },
+    { id: 'notice', label: isHi ? 'पंचायत सूचनाएं' : 'Notices', icon: FileText },
+    { id: 'schemes', label: isHi ? 'सरकारी योजनाएं' : 'Schemes', icon: ShieldCheck },
+    { id: 'fuel', label: isHi ? 'ईंधन दरें' : 'Fuel Rates', icon: Fuel },
+    { id: 'metals', label: isHi ? 'कमोडिटी दरें' : 'Metals', icon: Coins }
+  ];
+
+  const inputCls =
+    'w-full px-3 py-2 text-xs border border-slate-200 dark:border-slate-700 bg-background text-foreground rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500';
+
+  return (
+    <div className="space-y-4">
+      {/* Compact Header */}
+      <div className="bg-card rounded-xl border border-border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-base sm:text-lg font-extrabold text-foreground tracking-tight font-heading">
+                {isHi ? 'सामग्री प्रबंधन (CMS)' : 'Content Management (CMS)'}
+              </h1>
+              {isContentTab && !loading && (
+                <div className="flex items-center gap-1.5 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                    {activeCount} {isHi ? 'सक्रिय' : 'Active'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {draftCount} {isHi ? 'ड्राफ़्ट' : 'Draft'}
+                  </span>
+                </div>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground truncate">
+              {isHi
+                ? 'बैनर, घोषणाएं, समाचार, पंचायत सूचनाएं, योजनाएं और दैनिक दरें एक ही जगह से प्रबंधित करें'
+                : 'Manage banners, announcements, news, notices, schemes, and daily rates'}
+            </p>
+          </div>
+        </div>
+
+        {isContentTab && (
+          <div className="flex items-center gap-2 shrink-0">
+            <Button variant="outline" size="icon" className="h-8 w-8 p-0" onClick={fetchCMSContent} title={isHi ? 'ताज़ा करें' : 'Refresh'}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </Button>
+            <Button onClick={handleOpenAdd} size="sm" className="h-8 px-3 text-xs font-bold flex items-center gap-1.5">
+              <Plus className="w-3.5 h-3.5" />
+              {isHi ? 'नई सामग्री जोड़ें' : 'Add Content'}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {/* Compact Scrollable Pill Tabs */}
+      <div className="flex items-center gap-1.5 p-1 bg-card rounded-xl border border-border overflow-x-auto no-scrollbar">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                isActive
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/60'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB: METALS */}
+      {activeTab === 'metals' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs">
+            {metalsLoading ? (
+              <div className="flex justify-center items-center py-10">
+                <div className="animate-spin rounded-full h-6 w-6 border-2 border-slate-200 border-t-emerald-600" />
+              </div>
+            ) : (
+              <form onSubmit={handleSaveMetals} className="space-y-4">
+                <div className="flex items-center gap-2 border-b border-border pb-3">
+                  <Coins className="text-amber-500 w-4 h-4" />
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground font-heading">
+                      {isHi ? 'सोना व चांदी की दरें अपडेट करें' : 'Update Gold & Silver Rates'}
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isHi ? 'होमपेज कमोडिटी विजेट के लिए लाइव दरें सेट करें' : 'Live rates displayed on citizen homepage widget'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'सोना 24K (₹/ग्राम)' : 'Gold 24K (₹/gm)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={metalsData.gold24K}
+                      onChange={(e) => setMetalsData({ ...metalsData, gold24K: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'सोना 22K (₹/ग्राम)' : 'Gold 22K (₹/gm)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={metalsData.gold22K}
+                      onChange={(e) => setMetalsData({ ...metalsData, gold22K: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'चांदी (₹/ग्राम)' : 'Silver (₹/gm)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={metalsData.silver}
+                      onChange={(e) => setMetalsData({ ...metalsData, silver: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2 border-t border-border">
+                  <Button type="submit" variant="save" size="sm" isLoading={metalsSaving} className="text-xs px-4">
+                    {isHi ? 'दरें सहेजें' : 'Save Rates'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="lg:col-span-5 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground">{isHi ? 'लाइव विजेट पूर्वावलोकन' : 'Live Widget Preview'}</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                {isHi ? 'दैनिक बाज़ार' : 'Daily Market'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40">
+                <p className="text-[10px] font-semibold text-muted-foreground">{isHi ? 'सोना 24K' : 'Gold 24K'}</p>
+                <p className="text-sm font-black text-foreground mt-0.5">₹{metalsData.gold24K || '—'}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-amber-50/50 dark:bg-amber-950/10 border border-amber-200/50 dark:border-amber-900/30">
+                <p className="text-[10px] font-semibold text-muted-foreground">{isHi ? 'सोना 22K' : 'Gold 22K'}</p>
+                <p className="text-sm font-black text-foreground mt-0.5">₹{metalsData.gold22K || '—'}</p>
+              </div>
+              <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-border">
+                <p className="text-[10px] font-semibold text-muted-foreground">{isHi ? 'चांदी' : 'Silver'}</p>
+                <p className="text-sm font-black text-foreground mt-0.5">₹{metalsData.silver || '—'}</p>
+              </div>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {isHi
+                ? 'सहेजने के तुरंत बाद यह दरें ग्रामसाथी होमपेज पर सभी ग्रामीण उपयोगकर्ताओं को दिखाई देंगी।'
+                : 'Changes immediately update the live commodity ticker on the citizen homepage.'}
+            </p>
+          </div>
+        </div>
+      ) : activeTab === 'fuel' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-7 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs">
+            {fuelLoading ? (
+              <div className="flex justify-center items-center py-10">
+                <div className="animate-spin rounded-full h-6 w-6 border-2 border-slate-200 border-t-emerald-600" />
+              </div>
+            ) : (
+              <form onSubmit={handleSaveFuel} className="space-y-4">
+                <div className="flex items-center gap-2 border-b border-border pb-3">
+                  <Fuel className="text-orange-500 w-4 h-4" />
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground font-heading">
+                      {isHi ? 'स्थानीय ईंधन कीमतें अपडेट करें' : 'Update Local Fuel Prices'}
+                    </h3>
+                    <p className="text-[11px] text-muted-foreground">
+                      {isHi ? 'पेट्रोल, डीजल, CNG और LPG सिलेंडर की दरें सेट करें' : 'Set Petrol, Diesel, CNG, and LPG cylinder prices'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'पेट्रोल (₹/लीटर)' : 'Petrol (₹/Litre)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelData.petrol}
+                      onChange={(e) => setFuelData({ ...fuelData, petrol: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'डीजल (₹/लीटर)' : 'Diesel (₹/Litre)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelData.diesel}
+                      onChange={(e) => setFuelData({ ...fuelData, diesel: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'CNG (₹/किग्रा)' : 'CNG (₹/kg)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelData.cng}
+                      onChange={(e) => setFuelData({ ...fuelData, cng: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'LPG सिलेंडर (₹/14.2kg)' : 'LPG Cylinder (₹/14.2kg)'}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      value={fuelData.lpg}
+                      onChange={(e) => setFuelData({ ...fuelData, lpg: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2 border-t border-border">
+                  <Button type="submit" variant="save" size="sm" isLoading={fuelSaving} className="text-xs px-4">
+                    {isHi ? 'ईंधन दरें सहेजें' : 'Save Fuel Rates'}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="lg:col-span-5 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-foreground">{isHi ? 'लाइव ईंधन कार्ड पूर्वावलोकन' : 'Live Fuel Card Preview'}</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+                {isHi ? 'आज की दर' : 'Today'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {[
+                { label: isHi ? 'पेट्रोल' : 'Petrol', val: fuelData.petrol, unit: '/L' },
+                { label: isHi ? 'डीजल' : 'Diesel', val: fuelData.diesel, unit: '/L' },
+                { label: 'CNG', val: fuelData.cng, unit: '/kg' },
+                { label: 'LPG', val: fuelData.lpg, unit: '/cyl' }
+              ].map((item) => (
+                <div key={item.label} className="p-3 rounded-lg bg-muted/30 border border-border">
+                  <p className="text-[10px] font-semibold text-muted-foreground">{item.label}</p>
+                  <p className="text-sm font-black text-foreground mt-0.5">
+                    ₹{item.val || '—'}
+                    <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{item.unit}</span>
+                  </p>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {isHi
+                ? 'ट्रैक्टर, पंप और परिवहन लागत अनुमान के लिए ये स्थानीय दरें उपयोग होती हैं।'
+                : 'Used across the homepage fuel widget for local tractor & transport estimates.'}
+            </p>
+          </div>
+        </div>
+      ) : activeTab === 'schemes' ? (
+        <div className="bg-card rounded-xl border border-border p-4 shadow-xs">
+          <AdminSchemes />
+        </div>
+      ) : (
+        <div className="bg-card rounded-xl border border-border shadow-xs overflow-hidden">
+          {/* Toolbar: Search, Status Filter, View Toggle */}
+          <div className="px-4 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-2 bg-muted/20">
+            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+              <div className="relative flex-1 max-w-xs">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={isHi ? 'शीर्षक, विवरण या गाँव खोजें...' : 'Search title, content or village...'}
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+              </div>
+
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background text-foreground"
+              >
+                <option value="all">{isHi ? 'सभी स्थिति' : 'All Status'}</option>
+                <option value="active">{isHi ? 'सक्रिय' : 'Active'}</option>
+                <option value="draft">{isHi ? 'ड्राफ़्ट' : 'Draft'}</option>
+              </select>
+            </div>
+
+            <div className="inline-flex items-center rounded-lg border border-border bg-background p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  viewMode === 'table' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'text-muted-foreground'
+                }`}
+                title={isHi ? 'तालिका दृश्य' : 'Table View'}
+              >
+                <LayoutList className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`p-1.5 rounded-md transition-colors cursor-pointer ${
+                  viewMode === 'grid' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'text-muted-foreground'
+                }`}
+                title={isHi ? 'कार्ड दृश्य' : 'Card View'}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="flex justify-center items-center py-12">
+              <div className="animate-spin rounded-full h-7 w-7 border-2 border-slate-200 dark:border-slate-800 border-t-emerald-600" />
+            </div>
+          ) : filteredList.length === 0 ? (
+            <div className="text-center py-10 px-4">
+              <Megaphone className="w-9 h-9 text-slate-300 dark:text-slate-700 mx-auto mb-2.5" />
+              <h3 className="text-sm font-bold text-foreground">
+                {contentList.length === 0
+                  ? (isHi ? 'कोई सामग्री पंजीकृत नहीं' : 'No Content Registered')
+                  : (isHi ? 'खोज से मेल खाती कोई सामग्री नहीं' : 'No matching content')}
+              </h3>
+              <p className="text-muted-foreground text-xs mt-1 max-w-md mx-auto">
+                {isHi
+                  ? 'लाइव घोषणाएं, होमपेज स्लाइडर या सामुदायिक समाचार अलर्ट दिखाने के लिए नई प्रविष्टि जोड़ें।'
+                  : 'Create dynamic entries to display live announcements, homepage sliders, or village alerts.'}
+              </p>
+              <Button onClick={handleOpenAdd} size="sm" className="mt-4 h-8 text-xs">
+                <Plus className="w-3.5 h-3.5 mr-1" />
+                {isHi ? 'पहला आइटम जोड़ें' : 'Add First Item'}
+              </Button>
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredList.map((item) => (
+                <div
+                  key={item._id}
+                  className="rounded-xl border border-border bg-background/60 p-3.5 flex flex-col justify-between gap-2.5 hover:border-emerald-300 dark:hover:border-emerald-700 transition-colors"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStatus(item)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border cursor-pointer ${
+                          item.isActive
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                            : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                        }`}
+                      >
+                        {item.isActive ? <CheckCircle2 className="w-2.5 h-2.5" /> : <Clock className="w-2.5 h-2.5" />}
+                        {item.isActive ? (isHi ? 'सक्रिय' : 'Active') : (isHi ? 'ड्राफ़्ट' : 'Draft')}
+                      </button>
+                      {item.expiryDate && (
+                        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                          <Calendar className="w-3 h-3" />
+                          {new Date(item.expiryDate).toLocaleDateString('en-IN')}
+                        </span>
+                      )}
+                    </div>
+                    {item.imageUrl && (
+                      <img src={item.imageUrl} alt={item.title} className="w-full h-24 object-cover rounded-lg border border-border" />
+                    )}
+                    <h4 className="text-xs font-bold text-foreground line-clamp-2">{item.title}</h4>
+                    {item.content && <p className="text-[11px] text-muted-foreground line-clamp-2">{item.content}</p>}
+                  </div>
+
+                  <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-muted-foreground truncate">
+                      {item.village ? `📍 ${item.village}` : (isHi ? '🌐 सभी गाँव' : '🌐 Global')}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button type="button" onClick={() => setPreviewItem(item)} className="p-1.5 rounded-lg border border-border hover:bg-muted text-foreground" title={isHi ? 'पूर्वावलोकन' : 'Preview'}>
+                        <Eye className="w-3 h-3" />
+                      </button>
+                      <button type="button" onClick={() => handleDuplicate(item)} className="p-1.5 rounded-lg border border-border hover:bg-muted text-foreground" title={isHi ? 'कॉपी बनाएं' : 'Duplicate'}>
+                        <Copy className="w-3 h-3" />
+                      </button>
+                      <Button variant="edit" size="icon" onClick={() => handleOpenEdit(item)} className="w-7 h-7 p-1 rounded-lg text-white">
+                        <Edit2 className="w-3 h-3" />
+                      </Button>
+                      <Button variant="delete" size="icon" onClick={() => setDeleteId(item._id)} className="w-7 h-7 p-1 rounded-lg text-white">
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border bg-muted/30 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                    <th className="py-2.5 px-4">{isHi ? 'शीर्षक / सारांश' : 'Title / Overview'}</th>
+                    <th className="py-2.5 px-4">{isHi ? 'स्थिति' : 'Status'}</th>
+                    {(activeTab === 'notice' || activeTab === 'announcement') && (
+                      <th className="py-2.5 px-4">{isHi ? 'लक्षित गाँव' : 'Village'}</th>
+                    )}
+                    {activeTab !== 'announcement' && <th className="py-2.5 px-4">{isHi ? 'छवि' : 'Image'}</th>}
+                    <th className="py-2.5 px-4">{isHi ? 'समाप्ति' : 'Expiry'}</th>
+                    <th className="py-2.5 px-4 text-right">{isHi ? 'कार्रवाई' : 'Actions'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60 text-xs">
+                  {filteredList.map((item) => (
+                    <tr key={item._id} className="hover:bg-muted/20 transition-colors">
+                      <td className="py-2.5 px-4 max-w-xs">
+                        <div className="font-semibold text-foreground truncate">{item.title}</div>
+                        {item.content && <div className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">{item.content}</div>}
+                        {item.link && (
+                          <a href={item.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[10px] text-sky-600 hover:underline mt-0.5 font-semibold">
+                            <ExternalLink className="w-2.5 h-2.5" /> {isHi ? 'लिंक खोलें' : 'Open Link'}
+                          </a>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleStatus(item)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border cursor-pointer ${
+                            item.isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800'
+                              : 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${item.isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                          {item.isActive ? (isHi ? 'सक्रिय' : 'Active') : (isHi ? 'ड्राफ़्ट' : 'Draft')}
+                        </button>
+                      </td>
+                      {(activeTab === 'notice' || activeTab === 'announcement') && (
+                        <td className="py-2.5 px-4">
+                          {item.village ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] bg-muted px-2 py-0.5 rounded">
+                              <MapPin className="w-3 h-3" /> {item.village}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">{isHi ? 'सभी गाँव' : 'All Villages'}</span>
+                          )}
+                        </td>
+                      )}
+                      {activeTab !== 'announcement' && (
+                        <td className="py-2.5 px-4">
+                          {item.imageUrl ? (
+                            <img src={item.imageUrl} alt={item.title} className="w-10 h-7 object-cover rounded border border-border" />
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">—</span>
+                          )}
+                        </td>
+                      )}
+                      <td className="py-2.5 px-4 text-[11px] text-muted-foreground">
+                        {item.expiryDate ? new Date(item.expiryDate).toLocaleDateString('en-IN') : (isHi ? 'जारी' : 'Ongoing')}
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button type="button" onClick={() => setPreviewItem(item)} className="p-1.5 rounded-lg border border-border hover:bg-muted text-foreground" title={isHi ? 'पूर्वावलोकन' : 'Preview'}>
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" onClick={() => handleDuplicate(item)} className="p-1.5 rounded-lg border border-border hover:bg-muted text-foreground" title={isHi ? 'कॉपी बनाएं' : 'Duplicate'}>
+                            <Copy className="w-3.5 h-3.5" />
+                          </button>
+                          <Button variant="edit" size="icon" onClick={() => handleOpenEdit(item)} title={isHi ? 'संपादित करें' : 'Edit'} className="w-7 h-7 p-1 rounded-lg text-white">
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button variant="delete" size="icon" onClick={() => setDeleteId(item._id)} title={isHi ? 'हटाएं' : 'Delete'} className="w-7 h-7 p-1 rounded-lg text-white">
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Preview Modal */}
+      {previewItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3">
+          <div className="absolute inset-0 bg-slate-950/60" onClick={() => setPreviewItem(null)} />
+          <div className="bg-card rounded-xl shadow-2xl border border-border max-w-md w-full relative z-10 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                {isHi ? 'सामग्री पूर्वावलोकन' : 'Content Preview'}
+              </h3>
+              <button type="button" onClick={() => setPreviewItem(null)} className="p-1 text-muted-foreground hover:text-foreground rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              {previewItem.imageUrl && (
+                <img src={previewItem.imageUrl} alt={previewItem.title} className="w-full h-40 object-cover rounded-lg border border-border" />
+              )}
+              <h4 className="text-sm font-bold text-foreground">{previewItem.title}</h4>
+              {previewItem.content && <p className="text-xs text-muted-foreground leading-relaxed">{previewItem.content}</p>}
+              <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground pt-2 border-t border-border">
+                <span>{previewItem.village ? `📍 ${previewItem.village}` : (isHi ? '🌐 सभी गाँव' : '🌐 Global')}</span>
+                <span>•</span>
+                <span>{previewItem.isActive ? (isHi ? 'सक्रिय' : 'Active') : (isHi ? 'ड्राफ़्ट' : 'Draft')}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Editor Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3">
+          <div className="absolute inset-0 bg-slate-950/60" onClick={() => setIsModalOpen(false)} />
+          <div className="bg-card rounded-xl shadow-2xl border border-border max-w-lg w-full relative z-10 max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
+              <h3 className="text-sm font-bold text-foreground">
+                {selectedItem
+                  ? (isHi ? 'CMS सामग्री संपादित करें' : 'Edit CMS Content')
+                  : (isHi ? `नया जोड़ें: ${tabs.find((t) => t.id === activeTab)?.label}` : `Create ${tabs.find((t) => t.id === activeTab)?.label}`)}
+              </h3>
+              <button type="button" onClick={() => setIsModalOpen(false)} className="p-1 text-muted-foreground hover:text-foreground rounded-lg">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-4 space-y-3 overflow-y-auto">
+              <div>
+                <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                  {isHi ? 'शीर्षक' : 'Title'}
+                </label>
+                <input
+                  type="text"
+                  value={formData.title}
+                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className={inputCls}
+                  required
+                />
+              </div>
+
+              {activeTab !== 'banner' && (
+                <div>
+                  <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                    {isHi ? 'विवरण / सामग्री' : 'Description / Content'}
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={formData.content}
+                    onChange={(e) => setFormData({ ...formData, content: e.target.value })}
+                    className={`${inputCls} resize-none`}
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {(activeTab === 'notice' || activeTab === 'announcement') && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'लक्षित गाँव' : 'Target Village'}
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.village}
+                      placeholder={isHi ? 'खाली = सभी गाँव' : 'Empty = Global'}
+                      onChange={(e) => setFormData({ ...formData, village: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+
+                {activeTab !== 'announcement' && (
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'रीडायरेक्ट URL' : 'Redirect URL'}
+                    </label>
+                    <input
+                      type="url"
+                      value={formData.link}
+                      placeholder="https://..."
+                      onChange={(e) => setFormData({ ...formData, link: e.target.value })}
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                    {isHi ? 'समाप्ति तिथि' : 'Expiration Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={formData.expiryDate}
+                    onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                    className={inputCls}
+                  />
+                </div>
+              </div>
+
+              {(activeTab === 'banner' || activeTab === 'news') && (
+                <div>
+                  <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                    {isHi ? 'छवि अपलोड करें' : 'Upload Image'}
+                  </label>
+                  <ImageUpload images={images} setImages={setImages} maxImages={1} />
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="isActive"
+                  checked={formData.isActive}
+                  onChange={(e) => setFormData({ ...formData, isActive: e.target.checked })}
+                  className="w-3.5 h-3.5 rounded text-emerald-600 border-border focus:ring-emerald-500"
+                />
+                <label htmlFor="isActive" className="text-xs font-medium text-foreground">
+                  {isHi ? 'तुरंत प्रकाशित करें (सक्रिय)' : 'Publish immediately (Active)'}
+                </label>
+              </div>
+
+              <div className="pt-3 flex justify-end gap-2 border-t border-border">
+                <Button type="button" variant="cancel" size="sm" onClick={() => setIsModalOpen(false)}>
+                  {isHi ? 'रद्द करें' : 'Cancel'}
+                </Button>
+                <Button type="submit" variant="save" size="sm" isLoading={submitting}>
+                  {isHi ? 'सामग्री सहेजें' : 'Save Content'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        isOpen={!!deleteId}
+        onClose={() => setDeleteId(null)}
+        onConfirm={confirmDelete}
+        title={isHi ? 'सामग्री आइटम हटाएं' : 'Delete Content Item'}
+        message={isHi ? 'क्या आप वाकई इस सामग्री आइटम को स्थायी रूप से हटाना चाहते हैं?' : 'Are you sure you want to permanently delete this content item?'}
+        confirmText={isHi ? 'हटाएं' : 'Delete'}
+      />
+    </div>
+  );
+};
+
+export default AdminCMS;

@@ -1,0 +1,838 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  Building2, MessageSquareWarning, Camera, MapPin, Navigation,
+  CheckCircle2, Clock, AlertCircle, Search, ExternalLink, Megaphone, ShieldCheck,
+  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair
+} from 'lucide-react';
+import { toast } from 'react-hot-toast';
+import api from '../../api/axios';
+import { useLocationContext } from '../../context/LocationContext';
+import LocationSelector from '../../components/common/LocationSelector';
+
+const COMPLAINT_KEY = 'gramsathi_panchayat_complaints_v1';
+const NOTICE_CACHE_KEY = 'gramsathi_panchayat_notices_v1';
+
+const STATUS_BADGE = {
+  Submitted: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20',
+  'In Progress': 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20',
+  Resolved: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20',
+};
+
+const PanchayatHub = () => {
+  const { i18n } = useTranslation();
+  const isHi = i18n.language?.startsWith('hi');
+  const { user } = useSelector((s) => s.auth);
+  const {
+    state: ctxState,
+    district: ctxDistrict,
+    block: ctxBlock,
+    village: ctxVillage,
+    setFullLocation,
+    detectGps
+  } = useLocationContext();
+
+  const activeState = user?.state || ctxState || '';
+  const activeDistrict = user?.district || ctxDistrict || '';
+  const activeBlock = user?.block || ctxBlock || '';
+  const userVillage = ctxVillage || user?.village || '';
+  const isOfficer = ['panchayat_admin', 'sachiv', 'admin', 'super_admin'].includes(user?.role);
+
+  const [activeTab, setActiveTab] = useState('complaints');
+  const [notices, setNotices] = useState([]);
+  const [loadingNotices, setLoadingNotices] = useState(true);
+  const [works, setWorks] = useState([]);
+  const [officials, setOfficials] = useState([]);
+  const [listening, setListening] = useState(false);
+
+  const [locModalOpen, setLocModalOpen] = useState(false);
+  const [tempLoc, setTempLoc] = useState({ state: '', district: '', block: '', village: '' });
+
+  const [complaints, setComplaints] = useState(() => {
+    try {
+      const saved = localStorage.getItem(COMPLAINT_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const [issueCategories, setIssueCategories] = useState([]);
+  const [wardsList, setWardsList] = useState([]);
+
+  const [category, setCategory] = useState('');
+  const [village, setVillage] = useState(userVillage);
+  const [wardNumber, setWardNumber] = useState(user?.wardNumber || 'Ward 1');
+  const [description, setDescription] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [gps, setGps] = useState(null);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [trackQuery, setTrackQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+
+  useEffect(() => {
+    if (userVillage) setVillage(userVillage);
+  }, [userVillage]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = new URLSearchParams();
+    if (activeState) params.set('state', activeState);
+    if (activeDistrict) params.set('district', activeDistrict);
+    if (village || userVillage) params.set('village', village || userVillage);
+
+    api.get(`/complaints/meta?${params.toString()}`)
+      .then((res) => {
+        if (cancelled) return;
+        const cats = Array.isArray(res.data?.issueCategories) ? res.data.issueCategories : [];
+        const wards = Array.isArray(res.data?.wards) ? res.data.wards : [];
+        setIssueCategories(cats);
+        setWardsList(wards);
+        if (cats.length > 0 && !category) setCategory(cats[0].label);
+        if (wards.length > 0 && !wards.includes(wardNumber)) setWardNumber(wards[0]);
+      })
+      .catch(() => {});
+
+    return () => { cancelled = true; };
+  }, [activeState, activeDistrict, village, userVillage]);
+
+  useEffect(() => {
+    document.title = isHi ? 'ग्राम पंचायत सूचना व शिकायत पोर्टल | ग्राम साथी' : 'Panchayat Notice Board & Complaint Tracker | GramSathi';
+    const scopeParams = new URLSearchParams();
+    if (activeState) scopeParams.set('state', activeState);
+    if (activeDistrict) scopeParams.set('district', activeDistrict);
+    if (userVillage) scopeParams.set('village', userVillage);
+
+    const fetchNotices = async () => {
+      try {
+        setLoadingNotices(true);
+        const res = await api.get(`/complaints/notices?${scopeParams.toString()}`);
+        const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+        setNotices(list);
+        if (list.length > 0) localStorage.setItem(NOTICE_CACHE_KEY, JSON.stringify(list));
+      } catch {
+        try {
+          const cached = localStorage.getItem(NOTICE_CACHE_KEY);
+          setNotices(cached ? JSON.parse(cached) : []);
+        } catch {
+          setNotices([]);
+        }
+      } finally {
+        setLoadingNotices(false);
+      }
+    };
+
+    const fetchComplaints = async () => {
+      try {
+        const res = await api.get(`/complaints?${scopeParams.toString()}`);
+        const list = res.data?.data || [];
+        const normalized = list.map((c) => ({
+          id: c._id,
+          ticketId: c.ticketId,
+          category: c.category,
+          village: c.village,
+          wardNumber: c.wardNumber,
+          district: c.district,
+          description: c.description,
+          photo: c.photo,
+          gps: c.gps,
+          status: c.status,
+          officerRemark: c.officerRemark || '',
+          createdAt: new Date(c.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+          synced: true,
+        }));
+        setComplaints(normalized);
+      } catch {}
+    };
+
+    const fetchWorksAndOfficials = async () => {
+      try {
+        const [worksRes, dirRes] = await Promise.all([
+          api.get(`/complaints/works?${scopeParams.toString()}`),
+          api.get(`/complaints/directory?${scopeParams.toString()}`),
+        ]);
+        setWorks(worksRes.data?.data || []);
+        setOfficials(dirRes.data?.data || []);
+      } catch {}
+    };
+
+    fetchNotices();
+    fetchComplaints();
+    fetchWorksAndOfficials();
+  }, [activeState, activeDistrict, userVillage, isHi]);
+
+  const startHindiVoice = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      toast.error(isHi ? 'वॉइस टाइपिंग Chrome / Edge में काम करती है' : 'Voice typing is supported in Chrome / Edge browsers');
+      return;
+    }
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'hi-IN';
+    recognition.interimResults = false;
+    setListening(true);
+    recognition.onresult = (event) => {
+      const spoken = event.results?.[0]?.[0]?.transcript || '';
+      if (spoken) {
+        setDescription((prev) => (prev ? `${prev} ${spoken}` : spoken));
+        toast.success(isHi ? 'आवाज़ दर्ज हो गई!' : 'Voice captured!');
+      }
+      setListening(false);
+    };
+    recognition.onerror = () => {
+      setListening(false);
+      toast.error(isHi ? 'आवाज़ नहीं समझी जा सकी' : 'Could not capture voice');
+    };
+    recognition.onend = () => setListening(false);
+    recognition.start();
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(COMPLAINT_KEY, JSON.stringify(complaints));
+    } catch {}
+  }, [complaints]);
+
+  useEffect(() => {
+    const syncOfflineComplaints = async () => {
+      if (!navigator.onLine) return;
+      const unsynced = complaints.filter((c) => c.synced === false);
+      if (unsynced.length === 0) return;
+
+      let syncedCount = 0;
+      const syncedMap = new Map();
+      for (const item of unsynced) {
+        try {
+          const res = await api.post('/complaints', {
+            category: item.category,
+            state: activeState,
+            district: activeDistrict,
+            block: activeBlock,
+            village: item.village,
+            wardNumber: item.wardNumber || wardNumber,
+            description: item.description,
+            photo: item.photo || '',
+            gps: item.gps || undefined,
+          });
+          if (res.data?.data?._id) {
+            syncedMap.set(item.id, res.data.data);
+            syncedCount++;
+          }
+        } catch {}
+      }
+      if (syncedCount > 0) {
+        setComplaints((prev) =>
+          prev.map((c) => {
+            const s = syncedMap.get(c.id);
+            return s ? { ...c, id: s._id, ticketId: s.ticketId, synced: true } : c;
+          })
+        );
+        toast.success(isHi ? `${syncedCount} ऑफ़लाइन शिकायत सिंक हो गई!` : `${syncedCount} offline complaint(s) synced!`);
+      }
+    };
+
+    syncOfflineComplaints();
+    window.addEventListener('online', syncOfflineComplaints);
+    return () => window.removeEventListener('online', syncOfflineComplaints);
+  }, [complaints.length, activeState, activeDistrict, activeBlock, isHi]);
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error(isHi ? 'कृपया 3MB से छोटी फोटो चुनें' : 'Please choose an image under 3MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setPhoto(reader.result);
+      toast.success(isHi ? 'फोटो संलग्न हो गई' : 'Photo attached');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const captureGPS = () => {
+    if (!('geolocation' in navigator)) {
+      toast.error(isHi ? 'इस डिवाइस पर GPS उपलब्ध नहीं है' : 'GPS not supported');
+      return;
+    }
+    setDetectingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setGps({
+          lat: +pos.coords.latitude.toFixed(5),
+          lng: +pos.coords.longitude.toFixed(5),
+        });
+        setDetectingGps(false);
+        toast.success(isHi ? 'GPS लोकेशन जुड़ गई!' : 'GPS location tagged!');
+      },
+      () => {
+        setDetectingGps(false);
+        toast.error(isHi ? 'GPS अनुमति नहीं मिली' : 'Unable to fetch GPS');
+      },
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  };
+
+  const handleSubmitComplaint = async (e) => {
+    e.preventDefault();
+    if (!village.trim() || !description.trim()) {
+      toast.error(isHi ? 'कृपया गाँव और समस्या का विवरण भरें' : 'Please enter village and problem details');
+      return;
+    }
+
+    const payload = {
+      category,
+      state: activeState,
+      district: activeDistrict,
+      block: activeBlock,
+      village: village.trim(),
+      wardNumber,
+      description: description.trim(),
+      photo,
+      gps,
+    };
+
+    try {
+      setSubmitting(true);
+      const res = await api.post('/complaints', payload);
+      const saved = res.data?.data;
+      const entry = {
+        id: saved._id,
+        ticketId: saved.ticketId,
+        category: saved.category,
+        village: saved.village,
+        wardNumber: saved.wardNumber,
+        description: saved.description,
+        photo: saved.photo,
+        gps: saved.gps,
+        status: saved.status,
+        createdAt: new Date(saved.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        synced: true,
+      };
+      setComplaints((prev) => [entry, ...prev]);
+      toast.success(isHi ? `शिकायत दर्ज! टिकट ID: ${entry.ticketId}` : `Complaint Registered! Ticket ID: ${entry.ticketId}`);
+    } catch {
+      const ticketId = `GS-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const offlineEntry = {
+        id: Date.now(),
+        ticketId,
+        ...payload,
+        status: 'Submitted',
+        createdAt: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        synced: false,
+      };
+      setComplaints((prev) => [offlineEntry, ...prev]);
+      toast.success(isHi ? `ऑफ़लाइन सेव! टिकट ID: ${ticketId}` : `Saved offline! Ticket ID: ${ticketId}`);
+    } finally {
+      setSubmitting(false);
+    }
+
+    setDescription('');
+    setPhoto('');
+    setGps(null);
+  };
+
+  const handleShareComplaint = (c) => {
+    const msg = `GramSathi Complaint ${c.ticketId}\nVillage: ${c.village}${c.wardNumber ? ` (${c.wardNumber})` : ''}\nIssue: ${c.category}\nDetails: ${c.description}\nStatus: ${c.status}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const filteredComplaints = useMemo(() => {
+    const q = trackQuery.trim().toLowerCase();
+    return complaints.filter((c) => {
+      if (statusFilter !== 'all' && c.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        (c.ticketId || '').toLowerCase().includes(q) ||
+        (c.category || '').toLowerCase().includes(q) ||
+        (c.village || '').toLowerCase().includes(q) ||
+        (c.wardNumber || '').toLowerCase().includes(q) ||
+        (c.description || '').toLowerCase().includes(q)
+      );
+    });
+  }, [complaints, trackQuery, statusFilter]);
+
+  const pendingCount = complaints.filter((c) => c.status === 'Submitted').length;
+  const resolvedCount = complaints.filter((c) => c.status === 'Resolved').length;
+  const totalBudget = works.reduce((acc, w) => acc + (Number(w.budget) || 0), 0);
+
+  return (
+    <div className="w-full px-1 sm:px-2 py-0 space-y-2.5">
+      {/* Compact Header & Tabs + Village Switcher */}
+      <div className="bg-card rounded-2xl border border-border p-3 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shrink-0">
+            <Building2 className="w-4.5 h-4.5" />
+          </div>
+          <div>
+            <h1 className="text-base font-extrabold text-foreground leading-tight">
+              {isHi ? 'ग्राम पंचायत व शिकायत पोर्टल' : 'Gram Panchayat & Complaint Tracker'}
+            </h1>
+            <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap mt-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setTempLoc({ state: activeState, district: activeDistrict, block: activeBlock, village: userVillage });
+                  setLocModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
+              >
+                <MapPin className="w-3 h-3" />
+                {[userVillage, activeBlock, activeDistrict, activeState].filter(Boolean).join(', ') || (isHi ? 'अपना गाँव चुनें' : 'Select Village')}
+                <span className="text-[10px] opacity-80">({isHi ? 'बदलें' : 'Change'})</span>
+              </button>
+              {isOfficer && (
+                <Link
+                  to={user?.role === 'panchayat_admin' || user?.role === 'sachiv' ? '/panchayat-panel' : '/admin/panchayat'}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold hover:bg-emerald-700"
+                >
+                  <ShieldCheck className="w-3 h-3" /> {isHi ? 'अधिकारी पैनल' : 'Officer Panel'}
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-secondary border border-border overflow-x-auto no-scrollbar">
+          {[
+            { id: 'complaints', label: isHi ? `शिकायतें (${complaints.length})` : `Complaints (${complaints.length})`, icon: MessageSquareWarning },
+            { id: 'notices', label: isHi ? `सूचना पट्ट (${notices.length})` : `Notices (${notices.length})`, icon: Megaphone },
+            { id: 'works', label: isHi ? `विकास कार्य (${works.length})` : `Vikas Karya (${works.length})`, icon: Hammer },
+            { id: 'officials', label: isHi ? `अधिकारी (${officials.length})` : `Officials (${officials.length})`, icon: Users },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
+                  active ? 'bg-card text-emerald-600 shadow-xs' : 'text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Live 4-Card Panchayat Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        {[
+          { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', val: complaints.length, icon: MessageSquareWarning, tone: 'bg-secondary text-foreground' },
+          { label: isHi ? 'लंबित' : 'Pending', val: pendingCount, icon: AlertCircle, tone: 'bg-amber-500/10 text-amber-600' },
+          { label: isHi ? 'निस्तारित' : 'Resolved', val: resolvedCount, icon: CheckCircle2, tone: 'bg-emerald-500/10 text-emerald-600' },
+          { label: isHi ? 'विकास कार्य / बजट' : 'Works Budget', val: `₹${totalBudget.toLocaleString('en-IN')}`, icon: Hammer, tone: 'bg-sky-500/10 text-sky-600' },
+        ].map((k) => {
+          const Icon = k.icon;
+          return (
+            <div key={k.label} className="bg-card rounded-xl border border-border p-2.5 shadow-xs flex items-center gap-2.5">
+              <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${k.tone}`}>
+                <Icon className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{k.label}</div>
+                <div className="text-base font-black text-foreground leading-tight">{k.val}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: COMPLAINT TRACKER */}
+      {activeTab === 'complaints' && (
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-2.5">
+          {/* Submit Complaint Form */}
+          <form onSubmit={handleSubmitComplaint} className="lg:col-span-2 bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+              {isHi ? 'नई ग्राम शिकायत दर्ज करें' : 'File New Gram Complaint'}
+            </h2>
+
+            <div>
+              <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समस्या की श्रेणी' : 'Issue Category'}</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs font-semibold text-foreground focus:outline-none"
+              >
+                {issueCategories.length === 0 ? (
+                  <option value="">{isHi ? 'लोड हो रहा है...' : 'Loading categories...'}</option>
+                ) : (
+                  issueCategories.map((c) => (
+                    <option key={c.id || c.label} value={c.label}>{c.label}</option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'ग्राम पंचायत / गाँव' : 'Gram Panchayat / Village'}</label>
+                <input
+                  type="text"
+                  placeholder={isHi ? 'जैसे: Andupur' : 'e.g. Andupur'}
+                  value={village}
+                  onChange={(e) => setVillage(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'वार्ड' : 'Ward'}</label>
+                <select
+                  value={wardNumber}
+                  onChange={(e) => setWardNumber(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-none"
+                >
+                  {wardsList.length === 0 ? (
+                    <option value={wardNumber}>{wardNumber || 'Ward 1'}</option>
+                  ) : (
+                    wardsList.map((w) => <option key={w} value={w}>{w}</option>)
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[10px] font-bold text-muted-foreground">{isHi ? 'समस्या का पूरा विवरण' : 'Problem Details'}</label>
+                <button
+                  type="button"
+                  onClick={startHindiVoice}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                    listening
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                  }`}
+                >
+                  {listening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
+                  {listening ? (isHi ? 'सुन रहे हैं...' : 'Listening...') : (isHi ? 'हिन्दी में बोलें' : 'Speak Hindi')}
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                placeholder={isHi ? 'समस्या स्पष्ट लिखें (जैसे: 5 दिन से हैंडपंप खराब है)...' : 'Describe the issue clearly...'}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none resize-none"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors">
+                <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{photo ? (isHi ? 'फोटो बदलें' : 'Change Photo') : (isHi ? 'फोटो जोड़ें' : 'Add Photo')}</span>
+                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="hidden" />
+              </label>
+
+              <button
+                type="button"
+                onClick={captureGPS}
+                disabled={detectingGps}
+                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors"
+              >
+                <Navigation className={`w-3.5 h-3.5 text-sky-600 ${detectingGps ? 'animate-spin' : ''}`} />
+                <span>{gps ? (isHi ? 'GPS जुड़ा ✓' : 'GPS Tagged ✓') : (isHi ? 'GPS जोड़ें' : 'Tag GPS')}</span>
+              </button>
+            </div>
+
+            {photo && (
+              <div className="relative rounded-xl overflow-hidden border border-border h-24">
+                <img src={photo} alt="Complaint preview" className="w-full h-full object-cover" />
+                <button type="button" onClick={() => setPhoto('')} className="absolute top-1.5 right-1.5 bg-rose-600 text-white rounded-full p-1 cursor-pointer">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {gps && (
+              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg flex items-center gap-1 font-semibold">
+                <MapPin className="w-3 h-3 shrink-0" />
+                GPS: {gps.lat}, {gps.lng}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {submitting ? (isHi ? 'दर्ज हो रहा है...' : 'Submitting...') : (isHi ? 'शिकायत दर्ज करें व टिकट ID पाएं' : 'Submit Complaint & Get Ticket ID')}
+            </button>
+          </form>
+
+          {/* Track Complaints List */}
+          <div className="lg:col-span-3 bg-card rounded-2xl border border-border p-3.5 shadow-xs flex flex-col space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-2">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground mr-1">
+                  {isHi ? `दर्ज शिकायतें (${filteredComplaints.length})` : `Tracked Complaints (${filteredComplaints.length})`}
+                </h2>
+                {['all', 'Submitted', 'In Progress', 'Resolved'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold cursor-pointer ${
+                      statusFilter === st ? 'bg-emerald-600 text-white' : 'bg-secondary text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {st === 'all' ? (isHi ? 'सभी' : 'All') : st}
+                  </button>
+                ))}
+              </div>
+              <div className="relative w-full sm:w-48">
+                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder={isHi ? 'टिकट ID या वार्ड खोजें...' : 'Search ticket ID or ward...'}
+                  value={trackQuery}
+                  onChange={(e) => setTrackQuery(e.target.value)}
+                  className="w-full pl-8 pr-2.5 py-1 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {filteredComplaints.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-8 text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+                <MessageSquareWarning className="w-7 h-7 mb-1.5 opacity-40" />
+                <p className="text-xs font-semibold text-foreground">{isHi ? 'अभी कोई शिकायत दर्ज नहीं है' : 'No complaints filed yet'}</p>
+                <p className="text-[11px]">{isHi ? 'बाएं फॉर्म से गाँव की समस्या दर्ज करके टिकट ID पाएं।' : 'Submit a village issue on the left to generate a tracking ticket.'}</p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-[420px] overflow-y-auto thin-scrollbar pr-1">
+                {filteredComplaints.map((c) => (
+                  <div key={c.id} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-black text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                            {c.ticketId}
+                          </span>
+                          <span className="text-xs font-bold text-foreground truncate">{c.category}</span>
+                        </div>
+                        <div className="text-[10px] text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 shrink-0" /> {c.village}{c.wardNumber ? ` (${c.wardNumber})` : ''} · {c.createdAt}
+                        </div>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${STATUS_BADGE[c.status] || STATUS_BADGE.Submitted}`}>
+                        {c.status === 'Resolved' ? <CheckCircle2 className="w-3 h-3 inline mr-0.5" /> : c.status === 'In Progress' ? <Clock className="w-3 h-3 inline mr-0.5" /> : <AlertCircle className="w-3 h-3 inline mr-0.5" />}
+                        {c.status}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-foreground/90 leading-relaxed">{c.description}</p>
+
+                    {c.officerRemark && (
+                      <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-800 dark:text-emerald-300">
+                        <span className="font-bold">{isHi ? 'अधिकारी जवाब: ' : 'Officer Reply: '}</span>
+                        {c.officerRemark}
+                      </div>
+                    )}
+
+                    {c.photo && (
+                      <img src={c.photo} alt="Issue evidence" className="w-full max-h-36 object-cover rounded-lg border border-border" />
+                    )}
+
+                    <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
+                      {c.gps ? (
+                        <a href={`https://maps.google.com/?q=${c.gps.lat},${c.gps.lng}`} target="_blank" rel="noreferrer" className="text-sky-600 font-bold hover:underline inline-flex items-center gap-1">
+                          {isHi ? 'मैप देखें' : 'View GPS'} <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">{isHi ? `${c.village} ग्राम पंचायत` : `${c.village} Gram Panchayat`}</span>
+                      )}
+                      <button type="button" onClick={() => handleShareComplaint(c)} className="inline-flex items-center gap-1 text-emerald-600 font-bold hover:underline cursor-pointer">
+                        <Share2 className="w-3 h-3" /> {isHi ? 'WhatsApp शेयर' : 'Share'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: PANCHAYAT NOTICE BOARD */}
+      {activeTab === 'notices' && (
+        <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+            {isHi ? 'आधिकारिक ग्राम पंचायत सूचनाएं व मुनादी' : 'Official Village Notices & Gram Sabha Updates'}
+          </h2>
+          {loadingNotices ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'लोड हो रहा है...' : 'Loading...'}</div>
+          ) : notices.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'इस पंचायत के लिए अभी कोई सक्रिय सूचना नहीं है।' : 'No active notices for this Panchayat yet.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {notices.map((n, idx) => (
+                <article key={n._id || idx} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-foreground">{n.title}</h3>
+                    {n.priority === 'High' && (
+                      <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-rose-500/10 text-rose-600 shrink-0">
+                        {isHi ? 'जरूरी' : 'Important'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">{n.content}</p>
+                  <div className="flex items-center justify-between pt-1 text-[10px] text-muted-foreground">
+                    <span>{n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-IN') : (isHi ? 'ग्राम पंचायत कार्यालय' : 'Gram Panchayat Office')}</span>
+                    {n.link && (
+                      <a href={n.link} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-0.5">
+                        {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: VIKAS KARYA */}
+      {activeTab === 'works' && (
+        <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+            {isHi ? 'ग्राम पंचायत विकास कार्य व बजट पारदर्शिता' : 'Gram Panchayat Vikas Karya & Budget'}
+          </h2>
+          {works.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'इस ग्राम पंचायत में अभी कोई विकास कार्य दर्ज नहीं है।' : 'No development works published for this Gram Panchayat yet.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {works.map((w) => (
+                <div key={w._id} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-foreground">{w.title}</h3>
+                      <p className="text-[10px] text-muted-foreground">{w.category} · {w.village}{w.wardNumber ? ` (${w.wardNumber})` : ''}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                      {w.status}
+                    </span>
+                  </div>
+                  {w.description && <p className="text-[11px] text-muted-foreground">{w.description}</p>}
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] font-semibold">
+                      <span className="text-emerald-700 dark:text-emerald-400">{isHi ? 'बजट:' : 'Budget:'} ₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+                      <span className="text-foreground">{w.progress || 0}% {isHi ? 'पूर्ण' : 'Complete'}</span>
+                    </div>
+                    <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${w.progress || 0}%` }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: OFFICIALS DIRECTORY */}
+      {activeTab === 'officials' && (
+        <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+          <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+            {isHi ? 'सत्यापित ग्राम पंचायत अधिकारी (प्रधान, सचिव व वार्ड सदस्य)' : 'Verified Gram Panchayat Officials'}
+          </h2>
+          {officials.length === 0 ? (
+            <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'इस गाँव के लिए कोई सत्यापित अधिकारी सूचीबद्ध नहीं है।' : 'No verified Panchayat officials listed for this village yet.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {officials.map((o) => {
+                const roleLabel =
+                  o.role === 'panchayat_admin' ? (isHi ? 'ग्राम प्रधान' : 'Gram Pradhan') :
+                  o.role === 'sachiv' ? (isHi ? 'ग्राम सचिव' : 'Gram Sachiv') :
+                  o.role === 'district_admin' ? (isHi ? 'ज़िला अधिकारी' : 'District Officer') : (isHi ? 'वार्ड सदस्य' : 'Ward Member');
+                return (
+                  <div key={o._id} className="p-3 rounded-xl bg-secondary/20 border border-border flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-foreground truncate">{o.name || o.email}</p>
+                      <p className="text-[10px] font-bold text-emerald-600">
+                        {roleLabel}{o.wardNumber ? ` · ${o.wardNumber}` : ''}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground truncate">{o.village || o.district}</p>
+                    </div>
+                    {o.mobile && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <a href={`tel:${o.mobile}`} className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white" title={isHi ? 'कॉल करें' : 'Call'}>
+                          <Phone className="w-3.5 h-3.5" />
+                        </a>
+                        <a
+                          href={`https://wa.me/91${o.mobile.replace(/\D/g, '').slice(-10)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-[10px] font-bold"
+                        >
+                          WA
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Quick Village Switcher Modal */}
+      {locModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3">
+          <div className="bg-card rounded-2xl border border-border w-full max-w-lg p-4 shadow-xl space-y-3">
+            <div className="flex items-center justify-between border-b border-border pb-2">
+              <h3 className="text-sm font-extrabold text-foreground flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-emerald-600" />
+                {isHi ? 'ग्राम पंचायत चुनें' : 'Select Gram Panchayat'}
+              </h3>
+              <button type="button" onClick={() => setLocModalOpen(false)} className="p-1 text-muted-foreground hover:text-foreground cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <LocationSelector
+              state={tempLoc.state}
+              district={tempLoc.district}
+              block={tempLoc.block}
+              village={tempLoc.village}
+              onChange={(updated) => setTempLoc(updated)}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border">
+              <button
+                type="button"
+                onClick={() => { detectGps(); setLocModalOpen(false); }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-secondary text-foreground cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5 text-emerald-600" />
+                {isHi ? 'GPS से चुनें' : 'Auto GPS'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setFullLocation(tempLoc); setLocModalOpen(false); }}
+                className="px-4 py-1.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
+              >
+                {isHi ? 'पंचायत सेट करें' : 'Apply Panchayat'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default PanchayatHub;
