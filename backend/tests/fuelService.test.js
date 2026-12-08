@@ -82,15 +82,19 @@ test('lazy on-demand fetch, shared rateCity cache, in-flight dedup, null priceDa
   global.fetch = async (url, opts) => {
     fetchCount += 1;
     assert.equal(opts.headers['X-Api-Key'], 'test-mock-key-only');
+    const isDiesel = String(url).includes('fuel_type=diesel');
     await new Promise((r) => setTimeout(r, 15));
     return {
       ok: true,
       status: 200,
-      json: async () => ({
-        petrol: '94.69',
-        diesel: '87.76',
-        // priceDate intentionally omitted to verify it stays null
-      }),
+      json: async () => [
+        {
+          city: 'Basti',
+          price: isDiesel ? '87.76' : '94.69',
+          change: '0.00',
+          // priceDate intentionally omitted to verify it stays null
+        },
+      ],
     };
   };
 
@@ -104,7 +108,7 @@ test('lazy on-demand fetch, shared rateCity cache, in-flight dedup, null priceDa
       FuelService.getDistrictFuelPrice('Basti', { now: cycleNow }),
     ]);
 
-    assert.equal(fetchCount, 1, 'Concurrent requests for shared rateCity must deduplicate to 1 upstream call');
+    assert.equal(fetchCount, 2, 'Concurrent requests for shared rateCity must deduplicate to 1 petrol + 1 diesel upstream call');
     assert.equal(r1.rateCity, 'Basti');
     assert.equal(r1.isFallbackCity, true);
     assert.equal(r3.isFallbackCity, false);
@@ -116,7 +120,7 @@ test('lazy on-demand fetch, shared rateCity cache, in-flight dedup, null priceDa
 
     // 2. Subsequent call in same IST cycle hits DB cache (0 additional upstream calls)
     const cachedRes = await FuelService.getDistrictFuelPrice('Siddharthnagar', { now: cycleNow });
-    assert.equal(fetchCount, 1);
+    assert.equal(fetchCount, 2);
     assert.equal(cachedRes.source, 'cache');
 
     // 3. Next IST cycle with upstream 429 falls back to stale-cache

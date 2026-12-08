@@ -17,15 +17,25 @@ const FuelMetalWidget = () => {
 
   const activeDistrict = selectedDistrict || 'Lucknow';
 
+  const [fuelError, setFuelError] = useState(false);
+
   const fetchAllData = async () => {
     try {
       setLoading(true);
-      const [fuelRes, metalsRes] = await Promise.all([
+      setFuelError(false);
+      const [fuelRes, metalsRes] = await Promise.allSettled([
         api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}&state=${encodeURIComponent(selectedState || '')}`),
         api.get('/dashboard/metals')
       ]);
-      setFuel(fuelRes.data);
-      setMetals(metalsRes.data);
+      if (fuelRes.status === 'fulfilled') {
+        setFuel(fuelRes.value.data);
+      } else {
+        setFuel(null);
+        setFuelError(true);
+      }
+      if (metalsRes.status === 'fulfilled') {
+        setMetals(metalsRes.value.data);
+      }
     } catch (err) {
       console.error('Failed to load rates data:', err);
     } finally {
@@ -40,9 +50,11 @@ const FuelMetalWidget = () => {
   const refreshFuel = async () => {
     try {
       setRefreshingFuel(true);
+      setFuelError(false);
       const res = await api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}&state=${encodeURIComponent(selectedState || '')}`);
       setFuel(res.data);
     } catch (e) {
+      setFuelError(true);
       console.error(e);
     } finally {
       setRefreshingFuel(false);
@@ -154,7 +166,16 @@ const FuelMetalWidget = () => {
           </div>
         </header>
 
-        {fuel?.enabled === false ? (
+        {fuelError ? (
+          <div className="py-3 px-2.5 rounded-xl bg-rose-500/5 border border-dashed border-rose-500/30 text-center space-y-1">
+            <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+              {isHi ? `${activeDistrict} की ईंधन दरें लोड नहीं हो सकीं` : `Unable to load fuel prices for ${activeDistrict}`}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              {isHi ? 'कृपया रीफ्रेश करें या कुछ देर बाद प्रयास करें।' : 'Please refresh or check backend connection.'}
+            </p>
+          </div>
+        ) : fuel?.enabled === false ? (
           <div className="py-3 px-2.5 rounded-xl bg-secondary/40 border border-dashed border-border text-center space-y-1">
             <p className="text-[11px] font-semibold text-foreground">
               {isHi

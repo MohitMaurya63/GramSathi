@@ -66,33 +66,48 @@ function parseIndianApiPayload(payload, targetCity) {
   return { petrol, diesel, priceDate: priceDate ? String(priceDate) : null };
 }
 
+async function fetchFuelList(fuelType, apiKey) {
+  const url = `${INDIAN_API_BASE}/live_fuel_price?fuel_type=${encodeURIComponent(fuelType)}&location_type=city`;
+  const res = await fetch(url, {
+    headers: {
+      'X-Api-Key': apiKey,
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(10000),
+  });
+
+  if (!res.ok) {
+    const err = new Error(`IndianAPI (${fuelType}) returned HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+
+  return res.json();
+}
+
 async function fetchFromIndianApi(rateCity) {
   const apiKey = process.env.INDIAN_API_KEY;
   if (!apiKey) {
     throw new Error('INDIAN_API_KEY is not configured');
   }
 
-  const url = `${INDIAN_API_BASE}/live_fuel_price?city=${encodeURIComponent(rateCity)}`;
-  const res = await fetch(url, {
-    headers: {
-      'X-Api-Key': apiKey,
-      Accept: 'application/json',
-    },
-    signal: AbortSignal.timeout(8000),
-  });
+  const [petrolJson, dieselJson] = await Promise.all([
+    fetchFuelList('petrol', apiKey),
+    fetchFuelList('diesel', apiKey),
+  ]);
 
-  if (!res.ok) {
-    const err = new Error(`IndianAPI returned HTTP ${res.status}`);
-    err.status = res.status;
-    throw err;
-  }
+  const parsedPetrol = parseIndianApiPayload(petrolJson, rateCity);
+  const parsedDiesel = parseIndianApiPayload(dieselJson, rateCity);
 
-  const json = await res.json();
-  const parsed = parseIndianApiPayload(json, rateCity);
-  if (parsed.petrol === null && parsed.diesel === null) {
+  const petrol = parsedPetrol.petrol;
+  const diesel = parsedDiesel.diesel ?? parsedDiesel.petrol;
+  const priceDate = parsedPetrol.priceDate || parsedDiesel.priceDate || null;
+
+  if (petrol === null && diesel === null) {
     throw new Error(`No petrol/diesel prices found in IndianAPI response for ${rateCity}`);
   }
-  return parsed;
+
+  return { petrol, diesel, priceDate };
 }
 
 function formatFuelResponse({ enabled = true, requestedDistrict, rateCity, isFallbackCity, doc, source }) {
