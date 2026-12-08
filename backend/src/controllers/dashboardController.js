@@ -47,6 +47,22 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
   const targetState = (state || '').trim();
   const apiKey = process.env.DATA_GOV_IN_API_KEY;
 
+  const parseArrivalDate = (rec) => {
+    const raw = rec?.Arrival_Date || rec?.arrival_date || '';
+    if (typeof raw === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(raw.trim())) {
+      const [dd, mm, yyyy] = raw.trim().split('/');
+      const parsed = new Date(`${yyyy}-${mm}-${dd}T00:00:00Z`);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    if (raw) {
+      const parsed = new Date(raw);
+      if (!Number.isNaN(parsed.getTime())) return parsed;
+    }
+    return new Date();
+  };
+
+  let usedLiveAgmarknet = Boolean(apiKey);
+
   // Fetch fresh live AGMARKNET records from data.gov.in (Resource: Variety-wise Daily Market Prices)
   if (apiKey && (targetState || targetDistrict)) {
     try {
@@ -101,7 +117,7 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
               modalPrice: parseFloat(rec.Modal_Price ?? rec.modal_price) || 0,
               state: rec.State || rec.state || targetState,
               district: rec.District || rec.district || targetDistrict,
-              date: new Date()
+              date: parseArrivalDate(rec)
             });
           }
 
@@ -227,11 +243,12 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
             modalPrice: parseFloat(rec.Modal_Price ?? rec.modal_price) || 0,
             state: rec.State || rec.state || targetState || 'India',
             district: rec.District || rec.district || '',
-            date: new Date()
+            date: parseArrivalDate(rec)
           });
         }
         records = mapped;
         total = mapped.length;
+        usedLiveAgmarknet = true;
       }
     } catch (cropErr) {
       console.error('[getMandiRates] Crop live AGMARKNET fallback error:', cropErr.message);
@@ -240,6 +257,7 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
 
   // Fallback to state-wide cache only if live AGMARKNET returned 0 (or apiKey missing)
   if (records.length === 0 && state) {
+    usedLiveAgmarknet = false;
     const stateQuery = { state: new RegExp(targetState, 'i') };
     if (crop) stateQuery.cropName = new RegExp(crop, 'i');
     if (search) {
@@ -265,7 +283,7 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
 
   res.status(200).json({
     data: records,
-    source: apiKey ? 'AGMARKNET Live (data.gov.in)' : 'Cache',
+    source: usedLiveAgmarknet && records.length > 0 ? 'AGMARKNET (data.gov.in)' : 'Cached Mandi Rates',
     scopeFallback,
     pagination: {
       total,
