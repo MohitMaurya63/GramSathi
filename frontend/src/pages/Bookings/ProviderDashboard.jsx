@@ -447,13 +447,13 @@ const ProviderDashboard = ({ standalone = true }) => {
                 </button>
               </div>
 
+              {dashboardData.services.length === 0 ? (
+                <div className="py-10 text-center text-muted-foreground border border-dashed border-border rounded-2xl">
+                  <p className="text-xs font-semibold">No live equipment or services listed yet. Click "+ Add Equipment" above to publish your first service.</p>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {[
-                  { id: '1', type: 'Tractor', name: 'Mahindra 575 DI (50 HP)', rate: '₹600 / hr', village: 'Gonda', isAvailable: true },
-                  { id: '2', type: 'JCB', name: 'JCB 3DX Excavator', rate: '₹900 / hr', village: 'Gonda', isAvailable: true },
-                  { id: '3', type: 'Electrician', name: 'Electrician & Motor Repair', rate: '₹350 / visit', village: 'Lucknow', isAvailable: true },
-                  ...dashboardData.services
-                ].map((service, idx) => (
+                {dashboardData.services.map((service, idx) => (
                   <div key={idx} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-2">
@@ -483,6 +483,7 @@ const ProviderDashboard = ({ standalone = true }) => {
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
 

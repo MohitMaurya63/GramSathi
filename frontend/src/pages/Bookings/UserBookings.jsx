@@ -305,23 +305,14 @@ const UserBookings = ({ hideTitle = false }) => {
             {isHi ? 'गाँव की कोई भी सेवा तुरंत बुक करने के लिए नीचे क्लिक करें:' : 'Need a service in your village? Book directly below:'}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            {[
-              { label: isHi ? 'ट्रैक्टर बुक करें' : 'Book Tractor', path: '/book-tractor' },
-              { label: isHi ? 'JCB बुक करें' : 'Book JCB', path: '/book-jcb' },
-              { label: isHi ? 'इलेक्ट्रीशियन' : 'Electrician', path: '/book-electrician' },
-              { label: isHi ? 'प्लंबर' : 'Plumber', path: '/book-plumber' },
-              { label: isHi ? 'मज़दूर' : 'Hire Labour', path: '/hire-labour' },
-            ].map((item) => (
-              <button
-                key={item.path}
-                type="button"
-                onClick={() => navigate(item.path)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors cursor-pointer"
-              >
-                <Wrench className="w-3 h-3" />
-                {item.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => navigate('/services')}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+            >
+              <Wrench className="w-3.5 h-3.5" />
+              {isHi ? 'सभी गाँव सेवाएं देखें व बुक करें →' : 'Browse & Book Village Services →'}
+            </button>
           </div>
         </div>
       ) : (
