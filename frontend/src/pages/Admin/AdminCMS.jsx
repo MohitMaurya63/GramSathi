@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import api from '../../api/axios';
@@ -16,6 +17,8 @@ import { AdminSchemes } from './AdminDataPages';
 const AdminCMS = () => {
   const { i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
+  const { user } = useSelector((state) => state.auth);
+  const isSuperAdmin = user?.role === 'super_admin';
   const [activeTab, setActiveTab] = useState('banner');
   const [contentList, setContentList] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -46,6 +49,15 @@ const AdminCMS = () => {
   const [fuelData, setFuelData] = useState({ petrol: '', diesel: '', cng: '', lpg: '' });
   const [fuelLoading, setFuelLoading] = useState(false);
   const [fuelSaving, setFuelSaving] = useState(false);
+
+  // SuperAdmin state/district-wise Fuel API toggles (default OFF everywhere)
+  const [fuelEnabledDistricts, setFuelEnabledDistricts] = useState({});
+  const [fuelStatesList, setFuelStatesList] = useState(['Uttar Pradesh']);
+  const [fuelSelectedState, setFuelSelectedState] = useState('Uttar Pradesh');
+  const [fuelDistrictsList, setFuelDistrictsList] = useState([]);
+  const [fuelDistrictSearch, setFuelDistrictSearch] = useState('');
+  const [loadingFuelDistricts, setLoadingFuelDistricts] = useState(false);
+  const [savingFuelDistricts, setSavingFuelDistricts] = useState(false);
 
   // Metals states
   const [metalsData, setMetalsData] = useState({ gold24K: '', gold22K: '', silver: '' });
@@ -118,8 +130,73 @@ const AdminCMS = () => {
         }
       };
       fetchFuel();
+
+      if (isSuperAdmin) {
+        api.get('/admin/config')
+          .then((res) => {
+            const map = res.data?.fuelEnabledDistricts;
+            setFuelEnabledDistricts(map && typeof map === 'object' ? map : {});
+          })
+          .catch(() => {});
+        api.get('/locations/states')
+          .then((res) => {
+            const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+            if (list.length > 0) setFuelStatesList(list);
+          })
+          .catch(() => {});
+      }
     }
-  }, [activeTab]);
+  }, [activeTab, isSuperAdmin]);
+
+  useEffect(() => {
+    if (activeTab !== 'fuel' || !isSuperAdmin || !fuelSelectedState) return;
+    setLoadingFuelDistricts(true);
+    api.get(`/locations/districts?state=${encodeURIComponent(fuelSelectedState)}`)
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        setFuelDistrictsList(list);
+      })
+      .catch(() => setFuelDistrictsList([]))
+      .finally(() => setLoadingFuelDistricts(false));
+  }, [activeTab, isSuperAdmin, fuelSelectedState]);
+
+  const enabledForSelectedState = Array.isArray(fuelEnabledDistricts[fuelSelectedState])
+    ? fuelEnabledDistricts[fuelSelectedState]
+    : [];
+
+  const totalEnabledFuelDistricts = useMemo(
+    () => Object.values(fuelEnabledDistricts).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0),
+    [fuelEnabledDistricts]
+  );
+
+  const toggleFuelDistrict = (districtName) => {
+    const current = Array.isArray(fuelEnabledDistricts[fuelSelectedState]) ? fuelEnabledDistricts[fuelSelectedState] : [];
+    const exists = current.includes(districtName);
+    const nextList = exists ? current.filter((d) => d !== districtName) : [...current, districtName];
+    setFuelEnabledDistricts((prev) => ({
+      ...prev,
+      [fuelSelectedState]: nextList,
+    }));
+  };
+
+  const setFuelStateDistricts = (nextList) => {
+    setFuelEnabledDistricts((prev) => ({
+      ...prev,
+      [fuelSelectedState]: nextList,
+    }));
+  };
+
+  const handleSaveFuelDistricts = async () => {
+    try {
+      setSavingFuelDistricts(true);
+      await api.put('/admin/config', { fuelEnabledDistricts });
+      toast.success(isHi ? 'सक्रिय ईंधन जिले सहेजे गए!' : 'Active fuel districts saved!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'सहेजने में त्रुटि' : 'Failed to save active districts'));
+    } finally {
+      setSavingFuelDistricts(false);
+    }
+  };
 
   const filteredList = useMemo(() => {
     return contentList.filter((item) => {
@@ -602,29 +679,150 @@ const AdminCMS = () => {
                 {isHi ? 'आज की दर' : 'Today'}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { label: isHi ? 'पेट्रोल' : 'Petrol', val: fuelData.petrol, unit: '/L' },
-                { label: isHi ? 'डीजल' : 'Diesel', val: fuelData.diesel, unit: '/L' },
-                { label: 'CNG', val: fuelData.cng, unit: '/kg' },
-                { label: 'LPG', val: fuelData.lpg, unit: '/cyl' }
-              ].map((item) => (
-                <div key={item.label} className="p-3 rounded-lg bg-muted/30 border border-border">
-                  <p className="text-[10px] font-semibold text-muted-foreground">{item.label}</p>
-                  <p className="text-sm font-black text-foreground mt-0.5">
-                    ₹{item.val || '—'}
-                    <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{item.unit}</span>
-                  </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {[
+                    { label: isHi ? 'पेट्रोल' : 'Petrol', val: fuelData.petrol, unit: '/L' },
+                    { label: isHi ? 'डीजल' : 'Diesel', val: fuelData.diesel, unit: '/L' },
+                    { label: 'CNG', val: fuelData.cng, unit: '/kg' },
+                    { label: 'LPG', val: fuelData.lpg, unit: '/cyl' }
+                  ].map((item) => (
+                    <div key={item.label} className="p-3 rounded-lg bg-muted/30 border border-border">
+                      <p className="text-[10px] font-semibold text-muted-foreground">{item.label}</p>
+                      <p className="text-sm font-black text-foreground mt-0.5">
+                        ₹{Number(item.val) > 0 ? item.val : '—'}
+                        <span className="text-[10px] font-normal text-muted-foreground ml-0.5">{item.unit}</span>
+                      </p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              {isHi
-                ? 'ट्रैक्टर, पंप और परिवहन लागत अनुमान के लिए ये स्थानीय दरें उपयोग होती हैं।'
-                : 'Used across the homepage fuel widget for local tractor & transport estimates.'}
-            </p>
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  {isHi
+                    ? 'ट्रैक्टर, पंप और परिवहन लागत अनुमान के लिए ये स्थानीय दरें उपयोग होती हैं।'
+                    : 'Used across the homepage fuel widget for local tractor & transport estimates.'}
+                </p>
+              </div>
+
+            {isSuperAdmin && (
+              <div className="lg:col-span-12 bg-card rounded-xl border border-border p-4 sm:p-5 shadow-xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                      <Fuel className="w-4 h-4 text-orange-500" />
+                      {isHi ? 'ईंधन दर सक्रिय जिले (SuperAdmin नियंत्रण)' : 'Fuel API Active Districts (State-Wise Control)'}
+                    </h3>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {isHi
+                        ? 'डिफ़ॉल्ट रूप से हर जगह बंद (OFF) है। केवल चुने हुए राज्य और जिले में ही लाइव API से दरें दिखेंगी।'
+                        : 'OFF everywhere by default. Only enabled states & districts will fetch and display live fuel prices.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-500/10 text-orange-700 dark:text-orange-400">
+                      {totalEnabledFuelDistricts} {isHi ? 'जिले सक्रिय' : 'Districts Active'}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="save"
+                      size="sm"
+                      isLoading={savingFuelDistricts}
+                      onClick={handleSaveFuelDistricts}
+                      className="text-xs px-3"
+                    >
+                      {isHi ? 'जिले सहेजें' : 'Save Active Districts'}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'राज्य चुनें' : 'Select State'}
+                    </label>
+                    <select
+                      value={fuelSelectedState}
+                      onChange={(e) => { setFuelSelectedState(e.target.value); setFuelDistrictSearch(''); }}
+                      className={inputCls}
+                    >
+                      {fuelStatesList.map((st) => {
+                        const cnt = Array.isArray(fuelEnabledDistricts[st]) ? fuelEnabledDistricts[st].length : 0;
+                        return (
+                          <option key={st} value={st}>
+                            {st}{cnt > 0 ? ` (${cnt} active)` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">
+                      {isHi ? 'जिला खोजें' : 'Search District'}
+                    </label>
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={fuelDistrictSearch}
+                        onChange={(e) => setFuelDistrictSearch(e.target.value)}
+                        placeholder={isHi ? 'जिले का नाम लिखें...' : 'Filter districts...'}
+                        className={`${inputCls} pl-8`}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-muted-foreground font-medium">
+                    {fuelSelectedState}: <strong className="text-foreground">{enabledForSelectedState.length}</strong> / {fuelDistrictsList.length} {isHi ? 'सक्रिय' : 'enabled'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setFuelStateDistricts([...fuelDistrictsList])}
+                      disabled={fuelDistrictsList.length === 0}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold text-[11px] hover:bg-emerald-500/20 cursor-pointer"
+                    >
+                      {isHi ? 'सभी ऑन करें' : 'Enable All'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFuelStateDistricts([])}
+                      disabled={enabledForSelectedState.length === 0}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-400 font-bold text-[11px] hover:bg-rose-500/20 cursor-pointer"
+                    >
+                      {isHi ? 'सभी बंद करें' : 'Disable All'}
+                    </button>
+                  </div>
+                </div>
+
+                {loadingFuelDistricts ? (
+                  <div className="py-4 text-center text-xs text-muted-foreground">{isHi ? 'जिले लोड हो रहे हैं...' : 'Loading districts...'}</div>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-1.5 p-2.5 rounded-xl bg-muted/20 border border-border">
+                    {fuelDistrictsList
+                      .filter((d) => !fuelDistrictSearch.trim() || d.toLowerCase().includes(fuelDistrictSearch.trim().toLowerCase()))
+                      .map((dist) => {
+                        const isOn = enabledForSelectedState.includes(dist);
+                        return (
+                          <button
+                            key={dist}
+                            type="button"
+                            onClick={() => toggleFuelDistrict(dist)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left flex items-center justify-between gap-1 transition-all cursor-pointer ${
+                              isOn
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                : 'bg-background text-foreground border-border hover:border-emerald-500/50'
+                            }`}
+                          >
+                            <span className="truncate">{dist}</span>
+                            <span className="text-[9px] font-black uppercase shrink-0">{isOn ? 'ON' : 'OFF'}</span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </div>
       ) : activeTab === 'schemes' ? (
         <div className="bg-card rounded-xl border border-border p-4 shadow-xs">
           <AdminSchemes />
