@@ -82,8 +82,12 @@ const Home = () => {
   const [panchayatSnapshot, setPanchayatSnapshot] = useState({ notices: [], works: [], officials: [], complaints: [] });
   const [loadingPanchayat, setLoadingPanchayat] = useState(false);
 
-  const effectiveVillage = activeVillage || user?.village || '';
   const effectiveDistrict = activeDistrict || user?.district || '';
+  const effectiveVillage = activeVillage || (
+    (!activeDistrict || activeDistrict.toLowerCase() === (user?.district || '').toLowerCase())
+      ? (user?.village || '')
+      : ''
+  );
 
   useEffect(() => {
     if (!effectiveVillage && !effectiveDistrict) return;

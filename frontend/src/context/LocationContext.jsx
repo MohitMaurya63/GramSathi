@@ -58,15 +58,27 @@ export const LocationProvider = ({ children }) => {
   const [loadingDistricts, setLoadingDistricts] = useState(false);
   const [detectingGps, setDetectingGps] = useState(false);
 
-  // Auto-sync from logged-in user's profile when available
+  // Auto-sync from logged-in user's profile when available (only if no district was explicitly chosen or it matches)
   useEffect(() => {
     if (user?.state && user?.district) {
       setState((prev) => prev || user.state);
       setDistrict((prev) => prev || user.district);
-      if (user.block) setBlock((prev) => prev || user.block);
-      if (user.village) setVillage((prev) => prev || user.village);
+      if (!district || district.toLowerCase() === user.district.toLowerCase()) {
+        if (user.block) setBlock((prev) => prev || user.block);
+        if (user.village) setVillage((prev) => prev || user.village);
+      }
     }
   }, [user?.state, user?.district, user?.block, user?.village]);
+
+  const updateDistrict = useCallback((nextDistrict) => {
+    setDistrict((prev) => {
+      if (prev && nextDistrict && prev.toLowerCase() !== nextDistrict.toLowerCase()) {
+        setBlock('');
+        setVillage('');
+      }
+      return nextDistrict;
+    });
+  }, []);
 
   // Persist user's live detected/selected location
   useEffect(() => {
@@ -205,7 +217,7 @@ export const LocationProvider = ({ children }) => {
         loadingDistricts,
         detectingGps,
         setState,
-        setDistrict,
+        setDistrict: updateDistrict,
         setBlock,
         setVillage,
         setFullLocation,
