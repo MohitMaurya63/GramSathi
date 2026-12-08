@@ -15,6 +15,7 @@ import { usePWA } from '../context/PWAContext';
 import { useTranslation } from 'react-i18next';
 import SOSButton from '../components/common/SOSButton';
 import GramSathiLogo from '../components/common/GramSathiLogo';
+import FloatingAssist from '../components/common/FloatingAssist';
 
 const MainLayout = () => {
   const { theme, setTheme } = useTheme();
@@ -328,6 +329,9 @@ const MainLayout = () => {
           <span>{isHi ? 'ग्रामीण भारत के लिए निर्मित' : 'Made for Rural India'}</span>
         </div>
       </footer>
+
+      {/* Floating Bottom-Right Kisan Assist */}
+      <FloatingAssist />
 
       {/* Mobile Bottom Navigation */}
       <BottomNavigation />
