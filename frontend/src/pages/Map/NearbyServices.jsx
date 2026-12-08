@@ -155,9 +155,9 @@ const NearbyServices = () => {
         </button>
       </header>
 
-      <div className="flex-1 flex flex-col lg:flex-row gap-3">
+      <div className="flex-1 flex flex-col lg:flex-row gap-3 lg:h-[calc(100vh-10.5rem)] lg:overflow-hidden">
           {/* Sidebar List */}
-          <div className="w-full lg:w-1/3 flex flex-col gap-4">
+          <div className="w-full lg:w-1/3 flex flex-col gap-2.5 lg:h-full lg:min-h-0">
             {/* Filters */}
             <div className="flex flex-wrap gap-1.5">
               {filters.map(f => (
@@ -183,7 +183,7 @@ const NearbyServices = () => {
             )}
 
             {/* List */}
-            <div className="flex-1 overflow-y-auto bg-card border border-border rounded-2xl shadow-sm p-4 space-y-3 min-h-[300px]">
+            <div className="flex-1 overflow-y-auto thin-scrollbar bg-card border border-border rounded-2xl shadow-sm p-3 space-y-2.5 min-h-[260px] lg:min-h-0">
               {loading ? (
                 <div className="flex items-center justify-center h-full">
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -226,7 +226,7 @@ const NearbyServices = () => {
           </div>
 
           {/* Map View */}
-          <div className="w-full lg:w-2/3 min-h-[420px] lg:h-auto relative rounded-2xl overflow-hidden border border-border shadow-sm">
+          <div className="w-full lg:w-2/3 h-[380px] lg:h-full relative rounded-2xl overflow-hidden border border-border shadow-sm">
             {location ? (
               <MapViewer
                 center={location}
