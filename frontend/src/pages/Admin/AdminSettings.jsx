@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Save, RotateCcw, Settings, ShieldAlert, Bell, Database, Sliders,
   CheckCircle2, AlertTriangle, Loader2, Download, Trash2, RefreshCw,
-  HardDrive, Lock, Globe, PhoneCall, Mail, Sparkles
+  HardDrive, Lock, Globe, PhoneCall, Mail, Sparkles, Fuel, Search
 } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -37,7 +37,8 @@ const DEFAULT_CONFIG = {
   smtpHost: '',
   smtpPort: '587',
   smtpUser: '',
-  smtpPass: ''
+  smtpPass: '',
+  fuelEnabledDistricts: {}
 };
 
 const ToggleRow = ({ label, description, checked, onChange, badge }) => (
@@ -88,6 +89,13 @@ const AdminSettings = () => {
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [busyBackupFile, setBusyBackupFile] = useState(null);
 
+  // SuperAdmin state/district-wise Fuel API toggles (default OFF everywhere)
+  const [fuelStatesList, setFuelStatesList] = useState(['Uttar Pradesh']);
+  const [fuelSelectedState, setFuelSelectedState] = useState('Uttar Pradesh');
+  const [fuelDistrictsList, setFuelDistrictsList] = useState([]);
+  const [fuelDistrictSearch, setFuelDistrictSearch] = useState('');
+  const [loadingFuelDistricts, setLoadingFuelDistricts] = useState(false);
+
   const isDirty = useMemo(
     () => JSON.stringify(config) !== JSON.stringify(savedConfig),
     [config, savedConfig]
@@ -129,6 +137,57 @@ const AdminSettings = () => {
       fetchBackups();
     }
   }, [activeTab, isSuperAdmin]);
+
+  useEffect(() => {
+    if (activeTab !== 'features' || !isSuperAdmin) return;
+    api.get('/locations/states')
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        if (list.length > 0) setFuelStatesList(list);
+      })
+      .catch(() => {});
+  }, [activeTab, isSuperAdmin]);
+
+  useEffect(() => {
+    if (activeTab !== 'features' || !isSuperAdmin || !fuelSelectedState) return;
+    setLoadingFuelDistricts(true);
+    api.get(`/locations/districts?state=${encodeURIComponent(fuelSelectedState)}`)
+      .then((res) => {
+        const list = Array.isArray(res.data?.data) ? res.data.data : Array.isArray(res.data) ? res.data : [];
+        setFuelDistrictsList(list);
+      })
+      .catch(() => setFuelDistrictsList([]))
+      .finally(() => setLoadingFuelDistricts(false));
+  }, [activeTab, isSuperAdmin, fuelSelectedState]);
+
+  const activeFuelMap = config.fuelEnabledDistricts && typeof config.fuelEnabledDistricts === 'object'
+    ? config.fuelEnabledDistricts
+    : {};
+  const enabledForSelectedState = Array.isArray(activeFuelMap[fuelSelectedState])
+    ? activeFuelMap[fuelSelectedState]
+    : [];
+
+  const totalEnabledFuelDistricts = useMemo(
+    () => Object.values(activeFuelMap).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0),
+    [activeFuelMap]
+  );
+
+  const toggleFuelDistrict = (districtName) => {
+    const current = Array.isArray(activeFuelMap[fuelSelectedState]) ? activeFuelMap[fuelSelectedState] : [];
+    const exists = current.includes(districtName);
+    const nextList = exists ? current.filter((d) => d !== districtName) : [...current, districtName];
+    updateField('fuelEnabledDistricts', {
+      ...activeFuelMap,
+      [fuelSelectedState]: nextList,
+    });
+  };
+
+  const setFuelStateDistricts = (nextList) => {
+    updateField('fuelEnabledDistricts', {
+      ...activeFuelMap,
+      [fuelSelectedState]: nextList,
+    });
+  };
 
   const updateField = (key, value) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -570,6 +629,115 @@ const AdminSettings = () => {
                   />
                 </div>
               </div>
+
+              {isSuperAdmin && (
+                <div className="pt-5 border-t border-border space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground flex items-center gap-1.5">
+                        <Fuel className="w-4 h-4 text-orange-500" />
+                        {isHi ? 'ईंधन दर सक्रिय जिले (राज्यवार)' : 'Fuel Price Active Districts (State-Wise)'}
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {isHi
+                          ? 'डिफ़ॉल्ट रूप से सभी जिले बंद हैं। केवल चुने हुए जिलों के लिए ही लाइव API कॉल होगी।'
+                          : 'Off everywhere by default. Only districts enabled here will fetch live fuel prices.'}
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-orange-500/10 text-orange-700 dark:text-orange-400">
+                      {totalEnabledFuelDistricts} {isHi ? 'जिले सक्रिय' : 'Districts Active'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
+                        {isHi ? 'राज्य चुनें' : 'Select State'}
+                      </label>
+                      <select
+                        value={fuelSelectedState}
+                        onChange={(e) => { setFuelSelectedState(e.target.value); setFuelDistrictSearch(''); }}
+                        className="w-full px-3 py-2 bg-background border border-border rounded-xl text-xs font-semibold text-foreground"
+                      >
+                        {fuelStatesList.map((st) => {
+                          const cnt = Array.isArray(activeFuelMap[st]) ? activeFuelMap[st].length : 0;
+                          return (
+                            <option key={st} value={st}>
+                              {st}{cnt > 0 ? ` (${cnt} active)` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-muted-foreground uppercase mb-1">
+                        {isHi ? 'जिला खोजें' : 'Search District'}
+                      </label>
+                      <div className="relative">
+                        <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={fuelDistrictSearch}
+                          onChange={(e) => setFuelDistrictSearch(e.target.value)}
+                          placeholder={isHi ? 'जिले का नाम लिखें...' : 'Filter districts...'}
+                          className="w-full pl-8 pr-3 py-2 bg-background border border-border rounded-xl text-xs text-foreground"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground font-medium">
+                      {fuelSelectedState}: <strong className="text-foreground">{enabledForSelectedState.length}</strong> / {fuelDistrictsList.length} {isHi ? 'सक्रिय' : 'enabled'}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFuelStateDistricts([...fuelDistrictsList])}
+                        disabled={fuelDistrictsList.length === 0}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold text-[11px] hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        {isHi ? 'सभी ऑन करें' : 'Enable All'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFuelStateDistricts([])}
+                        disabled={enabledForSelectedState.length === 0}
+                        className="px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-700 dark:text-rose-400 font-bold text-[11px] hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        {isHi ? 'सभी बंद करें' : 'Disable All'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {loadingFuelDistricts ? (
+                    <div className="py-4 text-center text-xs text-muted-foreground">{isHi ? 'जिले लोड हो रहे हैं...' : 'Loading districts...'}</div>
+                  ) : (
+                    <div className="max-h-56 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-1.5 p-2.5 rounded-xl bg-secondary/25 border border-border">
+                      {fuelDistrictsList
+                        .filter((d) => !fuelDistrictSearch.trim() || d.toLowerCase().includes(fuelDistrictSearch.trim().toLowerCase()))
+                        .map((dist) => {
+                          const isOn = enabledForSelectedState.includes(dist);
+                          return (
+                            <button
+                              key={dist}
+                              type="button"
+                              onClick={() => toggleFuelDistrict(dist)}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border text-left flex items-center justify-between gap-1 transition-all cursor-pointer ${
+                                isOn
+                                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                  : 'bg-background text-foreground border-border hover:border-emerald-500/50'
+                              }`}
+                            >
+                              <span className="truncate">{dist}</span>
+                              <span className="text-[9px] font-black uppercase shrink-0">{isOn ? 'ON' : 'OFF'}</span>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

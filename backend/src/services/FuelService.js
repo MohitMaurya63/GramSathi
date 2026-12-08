@@ -1,5 +1,6 @@
 const FuelCityCache = require('../models/FuelCityCache');
 const FuelRates = require('../models/FuelRates');
+const SystemConfig = require('../models/SystemConfig');
 const { resolveUpDistrictCity } = require('../data/upDistrictToApiCity');
 
 const INDIAN_API_BASE = 'https://fuel.indianapi.in';
@@ -94,23 +95,58 @@ async function fetchFromIndianApi(rateCity) {
   return parsed;
 }
 
-function formatFuelResponse({ requestedDistrict, rateCity, isFallbackCity, doc, source }) {
+function formatFuelResponse({ enabled = true, requestedDistrict, rateCity, isFallbackCity, doc, source }) {
   return {
+    enabled,
     requestedDistrict,
     rateCity,
     isFallbackCity,
-    petrol: doc.petrol ?? null,
-    diesel: doc.diesel ?? null,
+    petrol: doc?.petrol ?? null,
+    diesel: doc?.diesel ?? null,
     unit: 'INR/L',
-    priceDate: doc.priceDate ?? null,
-    fetchedAt: doc.fetchedAt ? new Date(doc.fetchedAt).toISOString() : null,
+    priceDate: doc?.priceDate ?? null,
+    fetchedAt: doc?.fetchedAt ? new Date(doc.fetchedAt).toISOString() : null,
     source,
   };
 }
 
-async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { now = new Date() } = {}) {
-  const { requestedDistrict: cleanDistrict, rateCity, isFallbackCity } =
-    resolveUpDistrictCity(requestedDistrict);
+async function isDistrictFuelEnabled(requestedDistrict, requestedState = '') {
+  const cfg = await SystemConfig.findOne({ key: 'fuelEnabledDistricts' }).lean();
+  const map = cfg?.value;
+  if (!map || typeof map !== 'object') return false;
+
+  const targetDist = String(requestedDistrict || '').trim().toLowerCase();
+  if (!targetDist) return false;
+
+  const targetState = String(requestedState || '').trim().toLowerCase();
+  for (const [stateName, districts] of Object.entries(map)) {
+    if (!Array.isArray(districts) || districts.length === 0) continue;
+    if (targetState && stateName.trim().toLowerCase() !== targetState) continue;
+    if (districts.some((d) => String(d || '').trim().toLowerCase() === targetDist)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { state = '', now = new Date() } = {}) {
+  const cleanDistrict = String(requestedDistrict || '').trim() || 'Lucknow';
+
+  // Default OFF everywhere: only fetch/return rates for districts enabled by SuperAdmin
+  const enabled = await isDistrictFuelEnabled(cleanDistrict, state);
+  if (!enabled) {
+    return formatFuelResponse({
+      enabled: false,
+      requestedDistrict: cleanDistrict,
+      rateCity: null,
+      isFallbackCity: false,
+      doc: null,
+      source: 'disabled',
+    });
+  }
+
+  const { requestedDistrict: resolvedDistrict, rateCity, isFallbackCity } =
+    resolveUpDistrictCity(cleanDistrict);
   const rateCityKey = rateCity.toLowerCase();
   const cycleKey = getCurrentIstFuelCycleKey(now);
 
@@ -118,7 +154,8 @@ async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { now = new D
   const existing = await FuelCityCache.findOne({ rateCityKey }).lean();
   if (existing && existing.cycleKey === cycleKey) {
     return formatFuelResponse({
-      requestedDistrict: cleanDistrict,
+      enabled: true,
+      requestedDistrict: resolvedDistrict,
       rateCity,
       isFallbackCity,
       doc: existing,
@@ -164,7 +201,8 @@ async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { now = new D
 
   const result = await inFlightByRateCity.get(rateCityKey);
   return formatFuelResponse({
-    requestedDistrict: cleanDistrict,
+    enabled: true,
+    requestedDistrict: resolvedDistrict,
     rateCity,
     isFallbackCity,
     doc: result.doc,

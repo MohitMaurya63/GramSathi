@@ -5,8 +5,9 @@ import api from '../../api/axios';
 import { useLocationContext } from '../../context/LocationContext';
 
 const FuelMetalWidget = () => {
-  const { t } = useTranslation();
-  const { district: selectedDistrict, districtsList, setDistrict: setSelectedDistrict } = useLocationContext();
+  const { t, i18n } = useTranslation();
+  const isHi = i18n.language?.startsWith('hi');
+  const { state: selectedState, district: selectedDistrict, districtsList, setDistrict: setSelectedDistrict } = useLocationContext();
   const [fuel, setFuel] = useState(null);
   const [metals, setMetals] = useState(null);
 
@@ -20,7 +21,7 @@ const FuelMetalWidget = () => {
     try {
       setLoading(true);
       const [fuelRes, metalsRes] = await Promise.all([
-        api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}`),
+        api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}&state=${encodeURIComponent(selectedState || '')}`),
         api.get('/dashboard/metals')
       ]);
       setFuel(fuelRes.data);
@@ -34,12 +35,12 @@ const FuelMetalWidget = () => {
 
   useEffect(() => {
     fetchAllData();
-  }, [activeDistrict]);
+  }, [activeDistrict, selectedState]);
 
   const refreshFuel = async () => {
     try {
       setRefreshingFuel(true);
-      const res = await api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}`);
+      const res = await api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}&state=${encodeURIComponent(selectedState || '')}`);
       setFuel(res.data);
     } catch (e) {
       console.error(e);
@@ -105,14 +106,22 @@ const FuelMetalWidget = () => {
             {fuel?.source && (
               <span
                 className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 ${
-                  fuel.source === 'live'
-                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-                    : fuel.source === 'stale-cache'
-                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
-                      : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                  fuel.source === 'disabled'
+                    ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400'
+                    : fuel.source === 'live'
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                      : fuel.source === 'stale-cache'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                        : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
                 }`}
               >
-                {fuel.source === 'live' ? 'Live' : fuel.source === 'stale-cache' ? 'Stale Cache' : 'Cached'}
+                {fuel.source === 'disabled'
+                  ? 'Off'
+                  : fuel.source === 'live'
+                    ? 'Live'
+                    : fuel.source === 'stale-cache'
+                      ? 'Stale Cache'
+                      : 'Cached'}
               </span>
             )}
           </div>
@@ -144,37 +153,54 @@ const FuelMetalWidget = () => {
           </div>
         </header>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
-            <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Fuel className="w-3 h-3 text-orange-500" /> Petrol</div>
-            <div className="text-sm font-black text-foreground mt-0.5">
-              {fuel?.petrol !== null && fuel?.petrol !== undefined ? `₹${fuel.petrol}` : '—'}
-              <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
-            </div>
+        {fuel?.enabled === false ? (
+          <div className="py-3 px-2.5 rounded-xl bg-secondary/40 border border-dashed border-border text-center space-y-1">
+            <p className="text-[11px] font-semibold text-foreground">
+              {isHi
+                ? `${activeDistrict} के लिए ईंधन दरें अभी बंद (Off) हैं`
+                : `Fuel prices are currently off for ${activeDistrict}`}
+            </p>
+            <p className="text-[10px] text-muted-foreground">
+              {isHi
+                ? 'SuperAdmin Settings से इसे राज्य व जिले के अनुसार सक्रिय कर सकते हैं।'
+                : 'SuperAdmin can enable specific states & districts in Settings.'}
+            </p>
           </div>
-          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
-            <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Droplet className="w-3 h-3 text-amber-600" /> Diesel</div>
-            <div className="text-sm font-black text-foreground mt-0.5">
-              {fuel?.diesel !== null && fuel?.diesel !== undefined ? `₹${fuel.diesel}` : '—'}
-              <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
+                <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Fuel className="w-3 h-3 text-orange-500" /> Petrol</div>
+                <div className="text-sm font-black text-foreground mt-0.5">
+                  {fuel?.petrol !== null && fuel?.petrol !== undefined ? `₹${fuel.petrol}` : '—'}
+                  <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
+                <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Droplet className="w-3 h-3 text-amber-600" /> Diesel</div>
+                <div className="text-sm font-black text-foreground mt-0.5">
+                  {fuel?.diesel !== null && fuel?.diesel !== undefined ? `₹${fuel.diesel}` : '—'}
+                  <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
 
-        <div className="mt-2 pt-1.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground">
-          <span>
-            {fuel?.isFallbackCity
-              ? `Showing ${fuel.rateCity} rate for ${fuel.requestedDistrict}`
-              : `${fuel?.rateCity || activeDistrict} rate`}
-          </span>
-          <span>
-            {fuel?.priceDate
-              ? `Date: ${fuel.priceDate}`
-              : fuel?.fetchedAt
-                ? `Updated: ${new Date(fuel.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
-                : ''}
-          </span>
-        </div>
+            <div className="mt-2 pt-1.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground">
+              <span>
+                {fuel?.isFallbackCity
+                  ? `Showing ${fuel.rateCity} rate for ${fuel.requestedDistrict}`
+                  : `${fuel?.rateCity || activeDistrict} rate`}
+              </span>
+              <span>
+                {fuel?.priceDate
+                  ? `Date: ${fuel.priceDate}`
+                  : fuel?.fetchedAt
+                    ? `Updated: ${new Date(fuel.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
+                    : ''}
+              </span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* 2. Gold & Silver Bullion */}

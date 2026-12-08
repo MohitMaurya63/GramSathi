@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const FuelCityCache = require('../src/models/FuelCityCache');
+const SystemConfig = require('../src/models/SystemConfig');
 const FuelService = require('../src/services/FuelService');
 const { resolveUpDistrictCity } = require('../src/data/upDistrictToApiCity');
 
@@ -26,15 +27,47 @@ test('districtToApiCity resolves exact and fallback UP districts', () => {
   assert.deepEqual(santKabir, { requestedDistrict: 'Sant Kabir Nagar', rateCity: 'Basti', isFallbackCity: true });
 });
 
+test('default OFF everywhere when fuelEnabledDistricts is empty/unset (0 API calls)', async () => {
+  const originalFetch = global.fetch;
+  const originalCfgFindOne = SystemConfig.findOne;
+  let fetchCount = 0;
+
+  SystemConfig.findOne = () => ({ lean: async () => null });
+  global.fetch = async () => {
+    fetchCount += 1;
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+
+  try {
+    const res = await FuelService.getDistrictFuelPrice('Gonda');
+    assert.equal(fetchCount, 0, 'Disabled district must never call IndianAPI');
+    assert.equal(res.enabled, false);
+    assert.equal(res.source, 'disabled');
+    assert.equal(res.petrol, null);
+    assert.equal(res.diesel, null);
+  } finally {
+    global.fetch = originalFetch;
+    SystemConfig.findOne = originalCfgFindOne;
+  }
+});
+
 test('lazy on-demand fetch, shared rateCity cache, in-flight dedup, null priceDate, and stale-cache on 429', async () => {
   const originalFetch = global.fetch;
   const originalFindOne = FuelCityCache.findOne;
   const originalFindOneAndUpdate = FuelCityCache.findOneAndUpdate;
+  const originalCfgFindOne = SystemConfig.findOne;
   const originalKey = process.env.INDIAN_API_KEY;
 
   process.env.INDIAN_API_KEY = 'test-mock-key-only';
   const dbStore = new Map();
   let fetchCount = 0;
+
+  SystemConfig.findOne = () => ({
+    lean: async () => ({
+      key: 'fuelEnabledDistricts',
+      value: { 'Uttar Pradesh': ['Basti', 'Sant Kabir Nagar', 'Siddharthnagar'] },
+    }),
+  });
 
   FuelCityCache.findOne = ({ rateCityKey }) => ({
     lean: async () => dbStore.get(rateCityKey) || null,
@@ -96,6 +129,7 @@ test('lazy on-demand fetch, shared rateCity cache, in-flight dedup, null priceDa
     global.fetch = originalFetch;
     FuelCityCache.findOne = originalFindOne;
     FuelCityCache.findOneAndUpdate = originalFindOneAndUpdate;
+    SystemConfig.findOne = originalCfgFindOne;
     process.env.INDIAN_API_KEY = originalKey;
   }
 });

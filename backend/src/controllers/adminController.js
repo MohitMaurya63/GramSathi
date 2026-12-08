@@ -1668,7 +1668,7 @@ exports.uploadAndRestoreBackup = async (req, res) => {
 // SYSTEM SETTINGS & AUDIT LOGS (SUPER ADMIN ONLY)
 // ==========================================
 
-const SENSITIVE_CONFIG_KEYS = new Set(['smtpHost', 'smtpPort', 'smtpUser', 'smtpPass', 'smsApiKey']);
+const SENSITIVE_CONFIG_KEYS = new Set(['smtpHost', 'smtpPort', 'smtpUser', 'smtpPass', 'smsApiKey', 'fuelEnabledDistricts']);
 
 exports.getSystemConfig = async (req, res) => {
   try {
