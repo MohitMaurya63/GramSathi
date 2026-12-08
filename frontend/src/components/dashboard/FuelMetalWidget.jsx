@@ -14,11 +14,13 @@ const FuelMetalWidget = () => {
   const [refreshingFuel, setRefreshingFuel] = useState(false);
   const [refreshingMetals, setRefreshingMetals] = useState(false);
 
+  const activeDistrict = selectedDistrict || 'Lucknow';
+
   const fetchAllData = async () => {
     try {
       setLoading(true);
       const [fuelRes, metalsRes] = await Promise.all([
-        api.get(`/dashboard/fuel?district=${selectedDistrict}`),
+        api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}`),
         api.get('/dashboard/metals')
       ]);
       setFuel(fuelRes.data);
@@ -32,12 +34,12 @@ const FuelMetalWidget = () => {
 
   useEffect(() => {
     fetchAllData();
-  }, [selectedDistrict]);
+  }, [activeDistrict]);
 
   const refreshFuel = async () => {
     try {
       setRefreshingFuel(true);
-      const res = await api.get(`/dashboard/fuel?district=${selectedDistrict}&t=${Date.now()}`);
+      const res = await api.get(`/fuel?district=${encodeURIComponent(activeDistrict)}`);
       setFuel(res.data);
     } catch (e) {
       console.error(e);
@@ -91,18 +93,33 @@ const FuelMetalWidget = () => {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-      {/* 1. Fuel & LPG Prices */}
+      {/* 1. Daily Fuel Prices (UP District-Wise) */}
       <div className="bg-card rounded-2xl border border-border shadow-xs p-3.5 flex flex-col justify-between relative overflow-hidden">
         <div className="absolute top-0 left-0 w-full h-0.5 bg-gradient-to-r from-orange-400 to-amber-500" />
-        <header className="flex justify-between items-center pb-2 mb-2.5 border-b border-border/60">
-          <h3 className="font-extrabold text-foreground text-xs flex items-center gap-1.5">
-            <Fuel className="w-3.5 h-3.5 text-orange-500" />
-            {t('dashboard.fuel', 'Fuel & LPG Prices')}
-          </h3>
-          <div className="flex items-center gap-1.5">
+        <header className="flex justify-between items-center pb-2 mb-2 border-b border-border/60 gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="font-extrabold text-foreground text-xs flex items-center gap-1.5 truncate">
+              <Fuel className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+              {t('dashboard.fuel', 'Fuel Prices (UP)')}
+            </h3>
+            {fuel?.source && (
+              <span
+                className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase shrink-0 ${
+                  fuel.source === 'live'
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                    : fuel.source === 'stale-cache'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                      : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+                }`}
+              >
+                {fuel.source === 'live' ? 'Live' : fuel.source === 'stale-cache' ? 'Stale Cache' : 'Cached'}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
             <div className="relative flex items-center">
               <select
-                value={selectedDistrict}
+                value={activeDistrict}
                 onChange={(e) => setSelectedDistrict(e.target.value)}
                 className="pl-2 pr-5 py-0.5 bg-secondary border border-border rounded-md text-[10px] font-bold text-foreground focus:outline-none cursor-pointer appearance-none"
               >
@@ -111,7 +128,7 @@ const FuelMetalWidget = () => {
                     <option key={d} value={d}>{d}</option>
                   ))
                 ) : (
-                  <option value={selectedDistrict}>{selectedDistrict}</option>
+                  <option value={activeDistrict}>{activeDistrict}</option>
                 )}
               </select>
               <ChevronDown className="w-3 h-3 text-muted-foreground absolute right-1 pointer-events-none" />
@@ -127,23 +144,36 @@ const FuelMetalWidget = () => {
           </div>
         </header>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
             <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Fuel className="w-3 h-3 text-orange-500" /> Petrol</div>
-            <div className="text-xs font-black text-foreground mt-0.5">{fuel?.petrol ? `₹${fuel.petrol}` : '—'}<span className="text-[9px] font-normal text-muted-foreground">/L</span></div>
+            <div className="text-sm font-black text-foreground mt-0.5">
+              {fuel?.petrol !== null && fuel?.petrol !== undefined ? `₹${fuel.petrol}` : '—'}
+              <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
+            </div>
           </div>
-          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
+          <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
             <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Droplet className="w-3 h-3 text-amber-600" /> Diesel</div>
-            <div className="text-xs font-black text-foreground mt-0.5">{fuel?.diesel ? `₹${fuel.diesel}` : '—'}<span className="text-[9px] font-normal text-muted-foreground">/L</span></div>
+            <div className="text-sm font-black text-foreground mt-0.5">
+              {fuel?.diesel !== null && fuel?.diesel !== undefined ? `₹${fuel.diesel}` : '—'}
+              <span className="text-[9px] font-normal text-muted-foreground ml-0.5">{fuel?.unit || 'INR/L'}</span>
+            </div>
           </div>
-          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
-            <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Wind className="w-3 h-3 text-emerald-600" /> CNG</div>
-            <div className="text-xs font-black text-foreground mt-0.5">{fuel?.cng ? `₹${fuel.cng}` : '—'}<span className="text-[9px] font-normal text-muted-foreground">/kg</span></div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-border/50">
-            <div className="text-[10px] font-semibold text-muted-foreground flex items-center gap-1"><Flame className="w-3 h-3 text-rose-500" /> LPG 14.2kg</div>
-            <div className="text-xs font-black text-foreground mt-0.5">{fuel?.lpg ? `₹${fuel.lpg}` : '—'}</div>
-          </div>
+        </div>
+
+        <div className="mt-2 pt-1.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground">
+          <span>
+            {fuel?.isFallbackCity
+              ? `Showing ${fuel.rateCity} rate for ${fuel.requestedDistrict}`
+              : `${fuel?.rateCity || activeDistrict} rate`}
+          </span>
+          <span>
+            {fuel?.priceDate
+              ? `Date: ${fuel.priceDate}`
+              : fuel?.fetchedAt
+                ? `Updated: ${new Date(fuel.fetchedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
+                : ''}
+          </span>
         </div>
       </div>
 

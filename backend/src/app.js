@@ -133,6 +133,7 @@ app.use('/api/jobs', require('./routes/jobRoutes'));
 app.use('/api/marketplace', require('./routes/marketplaceRoutes'));
 app.use('/api/admin/backups', require('./routes/backupRoutes'));
 app.use('/api/dashboard', require('./routes/dashboardRoutes'));
+app.use('/api/fuel', require('./routes/fuelRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/mandi-alerts', require('./routes/mandiAlertRoutes'));
 app.use('/api/businesses', require('./routes/businessRoutes'));
