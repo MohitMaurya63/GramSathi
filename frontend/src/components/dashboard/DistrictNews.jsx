@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Newspaper, MapPin, ExternalLink, RefreshCw, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -13,13 +13,15 @@ const DistrictNews = () => {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [brokenImages, setBrokenImages] = useState({});
+  const [isPaused, setIsPaused] = useState(false);
+  const scrollRef = useRef(null);
 
   const fetchLiveNews = async (districtName, showRefreshLoader = false) => {
     try {
       if (showRefreshLoader) setIsRefreshing(true);
       else setLoading(true);
 
-      const res = await api.get(`/news/district?district=${encodeURIComponent(districtName || '')}&state=${encodeURIComponent(selectedState || '')}&limit=4&t=${Date.now()}`);
+      const res = await api.get(`/news/district?district=${encodeURIComponent(districtName || '')}&state=${encodeURIComponent(selectedState || '')}&limit=10&t=${Date.now()}`);
       if (res.data?.data && res.data.data.length > 0) {
         setNewsItems(res.data.data);
         setBrokenImages({});
@@ -37,6 +39,23 @@ const DistrictNews = () => {
   useEffect(() => {
     fetchLiveNews(selectedDistrict);
   }, [selectedDistrict]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || isPaused || loading || newsItems.length <= 3) return;
+
+    const timer = setInterval(() => {
+      if (!el) return;
+      const half = el.scrollHeight / 2;
+      if (el.scrollTop >= half) {
+        el.scrollTop = 0;
+      } else {
+        el.scrollTop += 1;
+      }
+    }, 45);
+
+    return () => clearInterval(timer);
+  }, [isPaused, loading, newsItems.length]);
 
   const handleImageError = (idx) => {
     setBrokenImages((prev) => ({ ...prev, [idx]: true }));
@@ -93,8 +112,15 @@ const DistrictNews = () => {
         </div>
       </header>
 
-      {/* ── Live News Content List ── */}
-      <div className="flex-1 space-y-3 overflow-y-auto no-scrollbar py-1">
+      {/* ── Live News Content List (Auto-scrolling, pauses on hover) ── */}
+      <div
+        ref={scrollRef}
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={() => setIsPaused(true)}
+        onTouchEnd={() => setIsPaused(false)}
+        className="flex-1 space-y-2 max-h-[290px] overflow-y-auto no-scrollbar py-1"
+      >
         {loading ? (
           <div className="space-y-3 py-2">
             {[...Array(3)].map((_, i) => (
@@ -114,9 +140,9 @@ const DistrictNews = () => {
             <p className="text-xs font-bold">No news available for {selectedDistrict}</p>
           </div>
         ) : (
-          newsItems.map((item, idx) => (
+          (newsItems.length > 3 ? [...newsItems, ...newsItems] : newsItems).map((item, idx) => (
             <a
-              key={idx}
+              key={`${idx}-${item.title}`}
               href={item.link && item.link !== '#' ? item.link : '/news'}
               target={item.link && item.link !== '#' ? '_blank' : '_self'}
               rel="noopener noreferrer"
