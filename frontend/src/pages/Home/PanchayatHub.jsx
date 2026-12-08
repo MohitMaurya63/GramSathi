@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Camera, MapPin, Navigation,
   CheckCircle2, Clock, AlertCircle, Search, ExternalLink, Megaphone, ShieldCheck,
-  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus
+  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus, Printer
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -107,11 +107,30 @@ const PanchayatHub = () => {
     if (activeDistrict) scopeParams.set('district', activeDistrict);
     if (userVillage) scopeParams.set('village', userVillage);
 
+    const villageOnlyParams = new URLSearchParams();
+    if (userVillage) villageOnlyParams.set('village', userVillage);
+
+    const districtOnlyParams = new URLSearchParams();
+    if (activeDistrict) districtOnlyParams.set('district', activeDistrict);
+
+    const fetchWithFallback = async (endpoint) => {
+      let res = await api.get(`${endpoint}?${scopeParams.toString()}`);
+      let list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+      if (list.length === 0 && userVillage) {
+        res = await api.get(`${endpoint}?${villageOnlyParams.toString()}`);
+        list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+      }
+      if (list.length === 0 && activeDistrict) {
+        res = await api.get(`${endpoint}?${districtOnlyParams.toString()}`);
+        list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+      }
+      return list;
+    };
+
     const fetchNotices = async () => {
       try {
         setLoadingNotices(true);
-        const res = await api.get(`/complaints/notices?${scopeParams.toString()}`);
-        const list = Array.isArray(res.data) ? res.data : (res.data?.data || []);
+        const list = await fetchWithFallback('/complaints/notices');
         setNotices(list);
         if (list.length > 0) localStorage.setItem(NOTICE_CACHE_KEY, JSON.stringify(list));
       } catch {
@@ -128,8 +147,7 @@ const PanchayatHub = () => {
 
     const fetchComplaints = async () => {
       try {
-        const res = await api.get(`/complaints?${scopeParams.toString()}`);
-        const list = res.data?.data || [];
+        const list = await fetchWithFallback('/complaints');
         const normalized = list.map((c) => ({
           id: c._id,
           ticketId: c.ticketId,
@@ -151,12 +169,12 @@ const PanchayatHub = () => {
 
     const fetchWorksAndOfficials = async () => {
       try {
-        const [worksRes, dirRes] = await Promise.all([
-          api.get(`/complaints/works?${scopeParams.toString()}`),
-          api.get(`/complaints/directory?${scopeParams.toString()}`),
+        const [worksList, dirList] = await Promise.all([
+          fetchWithFallback('/complaints/works'),
+          fetchWithFallback('/complaints/directory'),
         ]);
-        setWorks(worksRes.data?.data || []);
-        setOfficials(dirRes.data?.data || []);
+        setWorks(worksList);
+        setOfficials(dirList);
       } catch {}
     };
 
@@ -338,6 +356,39 @@ const PanchayatHub = () => {
     setComplaintModalOpen(false);
   };
 
+  const handlePrintComplaint = (c) => {
+    const win = window.open('', '_blank', 'width=680,height=520');
+    if (!win) return;
+    win.document.write(`
+      <html>
+        <head>
+          <title>Complaint Ticket ${c.ticketId} — GramSathi</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 28px; color: #0f172a; }
+            .box { border: 2px solid #059669; border-radius: 12px; padding: 20px; }
+            h1 { margin: 0 0 6px; font-size: 18px; color: #059669; }
+            .row { margin: 8px 0; font-size: 13px; }
+            .label { font-weight: bold; color: #475569; }
+          </style>
+        </head>
+        <body>
+          <div class="box">
+            <h1>GramSathi — Gram Panchayat Complaint Receipt</h1>
+            <div class="row"><span class="label">Ticket ID:</span> ${c.ticketId}</div>
+            <div class="row"><span class="label">Status:</span> ${c.status}</div>
+            <div class="row"><span class="label">Category:</span> ${c.category}</div>
+            <div class="row"><span class="label">Village / Ward:</span> ${c.village}${c.wardNumber ? ` (${c.wardNumber})` : ''}</div>
+            <div class="row"><span class="label">Date:</span> ${c.createdAt}</div>
+            <div class="row"><span class="label">Details:</span> ${c.description}</div>
+            ${c.officerRemark ? `<div class="row"><span class="label">Officer Remark:</span> ${c.officerRemark}</div>` : ''}
+          </div>
+          <script>window.onload = function() { window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   const handleShareComplaint = (c) => {
     const msg = `GramSathi Complaint ${c.ticketId}\nVillage: ${c.village}${c.wardNumber ? ` (${c.wardNumber})` : ''}\nIssue: ${c.category}\nDetails: ${c.description}\nStatus: ${c.status}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
@@ -425,17 +476,22 @@ const PanchayatHub = () => {
         </div>
       </div>
 
-      {/* Live 4-Card Panchayat Summary Strip */}
+      {/* Live 4-Card Panchayat Summary Strip (Interactive) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {[
-          { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', val: complaints.length, icon: MessageSquareWarning, tone: 'bg-secondary text-foreground' },
-          { label: isHi ? 'लंबित' : 'Pending', val: pendingCount, icon: AlertCircle, tone: 'bg-amber-500/10 text-amber-600' },
-          { label: isHi ? 'निस्तारित' : 'Resolved', val: resolvedCount, icon: CheckCircle2, tone: 'bg-emerald-500/10 text-emerald-600' },
-          { label: isHi ? 'विकास कार्य / बजट' : 'Works Budget', val: `₹${totalBudget.toLocaleString('en-IN')}`, icon: Hammer, tone: 'bg-sky-500/10 text-sky-600' },
+          { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', val: complaints.length, icon: MessageSquareWarning, tone: 'bg-secondary text-foreground', onClick: () => { setActiveTab('complaints'); setStatusFilter('all'); } },
+          { label: isHi ? 'लंबित' : 'Pending', val: pendingCount, icon: AlertCircle, tone: 'bg-amber-500/10 text-amber-600', onClick: () => { setActiveTab('complaints'); setStatusFilter('Submitted'); } },
+          { label: isHi ? 'निस्तारित' : 'Resolved', val: resolvedCount, icon: CheckCircle2, tone: 'bg-emerald-500/10 text-emerald-600', onClick: () => { setActiveTab('complaints'); setStatusFilter('Resolved'); } },
+          { label: isHi ? 'विकास कार्य / बजट' : 'Works Budget', val: `₹${totalBudget.toLocaleString('en-IN')}`, icon: Hammer, tone: 'bg-sky-500/10 text-sky-600', onClick: () => setActiveTab('works') },
         ].map((k) => {
           const Icon = k.icon;
           return (
-            <div key={k.label} className="bg-card rounded-xl border border-border p-2.5 shadow-xs flex items-center gap-2.5">
+            <button
+              key={k.label}
+              type="button"
+              onClick={k.onClick}
+              className="bg-card rounded-xl border border-border hover:border-emerald-500/40 p-2.5 shadow-xs flex items-center gap-2.5 text-left transition-all cursor-pointer"
+            >
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${k.tone}`}>
                 <Icon className="w-4 h-4" />
               </div>
@@ -443,7 +499,7 @@ const PanchayatHub = () => {
                 <div className="text-[10px] font-bold text-muted-foreground uppercase">{k.label}</div>
                 <div className="text-base font-black text-foreground leading-tight">{k.val}</div>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>
@@ -533,6 +589,26 @@ const PanchayatHub = () => {
 
                     <p className="text-xs text-foreground/90 leading-relaxed">{c.description}</p>
 
+                    {/* 3-Step Ticket Progress Bar */}
+                    <div className="grid grid-cols-3 gap-1.5 pt-1">
+                      {[
+                        { key: 'Submitted', label: isHi ? '1. दर्ज' : '1. Submitted' },
+                        { key: 'In Progress', label: isHi ? '2. जांच जारी' : '2. In Progress' },
+                        { key: 'Resolved', label: isHi ? '3. निस्तारित' : '3. Resolved' },
+                      ].map((step, sIdx) => {
+                        const activeIdx = c.status === 'Resolved' ? 2 : c.status === 'In Progress' ? 1 : 0;
+                        const done = sIdx <= activeIdx;
+                        return (
+                          <div key={step.key} className="space-y-1">
+                            <div className={`h-1 rounded-full ${done ? 'bg-emerald-500' : 'bg-border'}`} />
+                            <div className={`text-[9px] font-bold ${done ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                              {step.label}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
                     {c.officerRemark && (
                       <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-800 dark:text-emerald-300">
                         <span className="font-bold">{isHi ? 'अधिकारी जवाब: ' : 'Officer Reply: '}</span>
@@ -544,7 +620,7 @@ const PanchayatHub = () => {
                       <img src={c.photo} alt="Issue evidence" className="w-full max-h-36 object-cover rounded-lg border border-border" />
                     )}
 
-                    <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
+                    <div className="flex items-center justify-between pt-1.5 border-t border-border/50 text-[10px]">
                       {c.gps ? (
                         <a href={`https://maps.google.com/?q=${c.gps.lat},${c.gps.lng}`} target="_blank" rel="noreferrer" className="text-sky-600 font-bold hover:underline inline-flex items-center gap-1">
                           {isHi ? 'मैप देखें' : 'View GPS'} <ExternalLink className="w-3 h-3" />
@@ -552,9 +628,14 @@ const PanchayatHub = () => {
                       ) : (
                         <span className="text-muted-foreground">{isHi ? `${c.village} ग्राम पंचायत` : `${c.village} Gram Panchayat`}</span>
                       )}
-                      <button type="button" onClick={() => handleShareComplaint(c)} className="inline-flex items-center gap-1 text-emerald-600 font-bold hover:underline cursor-pointer">
-                        <Share2 className="w-3 h-3" /> {isHi ? 'WhatsApp शेयर' : 'Share'}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button type="button" onClick={() => handlePrintComplaint(c)} className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 font-bold hover:underline cursor-pointer">
+                          <Printer className="w-3 h-3" /> {isHi ? 'रसीद / PDF' : 'Receipt'}
+                        </button>
+                        <button type="button" onClick={() => handleShareComplaint(c)} className="inline-flex items-center gap-1 text-emerald-600 font-bold hover:underline cursor-pointer">
+                          <Share2 className="w-3 h-3" /> {isHi ? 'WhatsApp' : 'Share'}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
