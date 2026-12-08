@@ -72,37 +72,42 @@ const HelpSupport = () => {
   return (
     <div className="space-y-3">
       {/* About GramSathi Compact Banner */}
-      <section className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="flex items-center gap-2 mb-1.5">
-          <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center">
-            <Sprout className="w-4.5 h-4.5" />
-          </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-extrabold leading-tight">
-              {isHi ? 'ग्रामसाथी के बारे में और सहायता' : 'About GramSathi & Support'}
-            </h1>
-            <p className="text-[11px] text-emerald-100">
-              {isHi ? 'ग्रामीण भारत का डिजिटल ग्राम साथी' : 'Digital Village Companion for Rural India'}
+      <section className="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-2xl p-3 sm:px-4 sm:py-3 shadow-xs">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                <Sprout className="w-4 h-4" />
+              </div>
+              <div>
+                <h1 className="text-sm sm:text-base font-extrabold leading-tight">
+                  {isHi ? 'ग्रामसाथी के बारे में और सहायता' : 'About GramSathi & Support'}
+                </h1>
+                <p className="text-[10px] text-emerald-100">
+                  {isHi ? 'ग्रामीण भारत का डिजिटल ग्राम साथी' : 'Digital Village Companion for Rural India'}
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] text-emerald-50/90 leading-snug mt-1.5 line-clamp-2 max-w-2xl">
+              {isHi
+                ? 'ग्रामसाथी ग्रामीण समुदायों को सीधे स्थानीय मशीनरी मालिकों, कृषि मजदूरों, तकनीशियनों, लाइव मंडी भाव, मौसम, एआई फसल सलाह और सरकारी योजनाओं से जोड़ता है।'
+                : 'GramSathi connects rural communities directly with local machinery owners, farm labour, technicians, live mandi prices, weather, AI crop advisory, and government schemes.'}
             </p>
           </div>
-        </div>
-        <p className="text-xs text-emerald-50/90 leading-relaxed max-w-2xl">
-          {isHi
-            ? 'ग्रामसाथी ग्रामीण समुदायों को सीधे स्थानीय मशीनरी मालिकों, कृषि मजदूरों, तकनीशियनों, लाइव मंडी भाव, मौसम पूर्वानुमान, एआई फसल सलाह और सरकारी कल्याणकारी योजनाओं से जोड़ता है — सब कुछ एक ही तेज़, मोबाइल-अनुकूल प्लेटफ़ॉर्म पर।'
-            : 'GramSathi connects rural communities directly with local machinery owners, farm labour, technicians, live mandi prices, weather forecasts, AI crop advisory, and government welfare schemes — all in one fast, mobile-first platform.'}
-        </p>
-        <div className="grid grid-cols-3 gap-2 mt-3">
-          <div className="bg-white/10 rounded-xl p-2 text-center">
-            <div className="text-xs font-black">{isHi ? '0% कमीशन' : '0% Commission'}</div>
-            <div className="text-[10px] text-emerald-100">{isHi ? 'सीधा नकद / यूपीआई' : 'Direct Cash/UPI'}</div>
-          </div>
-          <div className="bg-white/10 rounded-xl p-2 text-center">
-            <div className="text-xs font-black">{isHi ? 'सत्यापित स्थानीय' : 'Verified Local'}</div>
-            <div className="text-[10px] text-emerald-100">{isHi ? 'विश्वसनीय प्रदाता' : 'Trusted Providers'}</div>
-          </div>
-          <div className="bg-white/10 rounded-xl p-2 text-center">
-            <div className="text-xs font-black">{isHi ? 'हिंदी + ऑफ़लाइन' : 'Hindi + Offline'}</div>
-            <div className="text-[10px] text-emerald-100">{isHi ? 'गांवों के लिए निर्मित' : 'Built for Villages'}</div>
+
+          <div className="grid grid-cols-3 gap-1.5 shrink-0 lg:w-[360px]">
+            <div className="bg-white/10 rounded-xl px-2 py-1.5 text-center">
+              <div className="text-[11px] font-black leading-tight">{isHi ? '0% कमीशन' : '0% Commission'}</div>
+              <div className="text-[9px] text-emerald-100">{isHi ? 'सीधा नकद/यूपीआई' : 'Direct Cash/UPI'}</div>
+            </div>
+            <div className="bg-white/10 rounded-xl px-2 py-1.5 text-center">
+              <div className="text-[11px] font-black leading-tight">{isHi ? 'सत्यापित स्थानीय' : 'Verified Local'}</div>
+              <div className="text-[9px] text-emerald-100">{isHi ? 'विश्वसनीय प्रदाता' : 'Trusted Providers'}</div>
+            </div>
+            <div className="bg-white/10 rounded-xl px-2 py-1.5 text-center">
+              <div className="text-[11px] font-black leading-tight">{isHi ? 'हिंदी + ऑफ़लाइन' : 'Hindi + Offline'}</div>
+              <div className="text-[9px] text-emerald-100">{isHi ? 'गांवों के लिए' : 'Built for Villages'}</div>
+            </div>
           </div>
         </div>
       </section>
