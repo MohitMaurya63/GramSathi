@@ -4,10 +4,12 @@ const panchayatWorkSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   category: {
     type: String,
-    enum: ['Road / Kharanja', 'Drainage / Nali', 'Water / Handpump', 'Solar / Streetlight', 'School / Anganwadi', 'Panchayat Bhawan', 'Other'],
+    trim: true,
     default: 'Road / Kharanja',
   },
   description: { type: String, trim: true, default: '' },
+  imageUrl: { type: String, trim: true, default: '' },
+  photos: { type: [String], default: [] },
   budget: { type: Number, default: 0 },
   progress: { type: Number, min: 0, max: 100, default: 0 },
   status: {

@@ -792,7 +792,7 @@ router.get('/works', asyncHandler(async (req, res) => {
 }));
 
 router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { title, category, description, budget, progress, status, village, district, state, wardNumber, startDate, expectedEndDate } = req.body;
+  const { title, category, description, budget, progress, status, village, district, state, wardNumber, startDate, expectedEndDate, photos, imageUrl } = req.body;
   if (!title) return res.status(400).json({ message: 'Work title is required' });
 
   const officer = await User.findById(req.userData.userId).select('role state district village').lean();
@@ -809,13 +809,24 @@ router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_adm
 
   if (!targetVillage) return res.status(400).json({ message: 'Village / Gram Panchayat is required' });
 
+  const cleanPhotos = Array.isArray(photos)
+    ? photos.map((p) => String(p || '').trim()).filter(Boolean).slice(0, 10)
+    : [];
+  const primaryImage = (imageUrl || cleanPhotos[0] || '').trim();
+  if (primaryImage && !cleanPhotos.includes(primaryImage)) {
+    cleanPhotos.unshift(primaryImage);
+  }
+  const normalizedStatus = status === 'In Progress' ? 'Ongoing' : status === 'Sanctioned' ? 'Planned' : status;
+
   const work = await PanchayatWork.create({
     title: title.trim(),
     category: category || 'Road / Kharanja',
     description: (description || '').trim(),
+    imageUrl: primaryImage,
+    photos: cleanPhotos,
     budget: Number(budget) || 0,
     progress: Math.min(100, Math.max(0, Number(progress) || 0)),
-    status: ['Planned', 'Ongoing', 'Completed'].includes(status) ? status : 'Ongoing',
+    status: ['Planned', 'Ongoing', 'Completed'].includes(normalizedStatus) ? normalizedStatus : 'Ongoing',
     state: targetState,
     district: targetDistrict,
     village: targetVillage,
@@ -840,7 +851,19 @@ router.put('/works/:id', auth, authorize('panchayat_admin', 'sachiv', 'district_
   }
 
   if (req.body.progress !== undefined) work.progress = Math.min(100, Math.max(0, Number(req.body.progress) || 0));
-  if (req.body.status && ['Planned', 'Ongoing', 'Completed'].includes(req.body.status)) work.status = req.body.status;
+  if (req.body.status) {
+    const normalizedStatus = req.body.status === 'In Progress' ? 'Ongoing' : req.body.status === 'Sanctioned' ? 'Planned' : req.body.status;
+    if (['Planned', 'Ongoing', 'Completed'].includes(normalizedStatus)) work.status = normalizedStatus;
+  }
+  if (Array.isArray(req.body.photos)) {
+    work.photos = req.body.photos.map((p) => String(p || '').trim()).filter(Boolean).slice(0, 10);
+    work.imageUrl = work.photos[0] || '';
+  } else if (Array.isArray(req.body.appendPhotos) && req.body.appendPhotos.length > 0) {
+    const existing = Array.isArray(work.photos) ? work.photos : (work.imageUrl ? [work.imageUrl] : []);
+    const incoming = req.body.appendPhotos.map((p) => String(p || '').trim()).filter(Boolean);
+    work.photos = Array.from(new Set([...existing, ...incoming])).slice(0, 10);
+    if (!work.imageUrl && work.photos[0]) work.imageUrl = work.photos[0];
+  }
   if (work.progress === 100) work.status = 'Completed';
   await work.save();
   res.status(200).json({ data: work, message: 'Work progress updated' });

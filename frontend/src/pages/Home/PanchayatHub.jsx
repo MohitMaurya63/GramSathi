@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Camera, MapPin, Navigation,
   CheckCircle2, Clock, AlertCircle, Search, ExternalLink, Megaphone, ShieldCheck,
-  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus, Printer
+  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus, Printer, Calendar, Image as ImageIcon
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -40,7 +40,28 @@ const PanchayatHub = () => {
   const userVillage = ctxVillage || user?.village || '';
   const isOfficer = ['panchayat_admin', 'sachiv', 'admin', 'super_admin'].includes(user?.role);
 
-  const [activeTab, setActiveTab] = useState('complaints');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const VALID_TABS = ['complaints', 'notices', 'works', 'officials'];
+  const urlTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(VALID_TABS.includes(urlTab) ? urlTab : 'complaints');
+  const [selectedWork, setSelectedWork] = useState(null);
+  const [selectedNotice, setSelectedNotice] = useState(null);
+  const [lightboxImg, setLightboxImg] = useState(null);
+
+  useEffect(() => {
+    if (urlTab && VALID_TABS.includes(urlTab) && urlTab !== activeTab) {
+      setActiveTab(urlTab);
+    }
+  }, [urlTab]);
+
+  const handleTabChange = (tabId) => {
+    setActiveTab(tabId);
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', tabId);
+    next.delete('workId');
+    next.delete('noticeId');
+    setSearchParams(next, { replace: true });
+  };
   const [notices, setNotices] = useState([]);
   const [loadingNotices, setLoadingNotices] = useState(true);
   const [works, setWorks] = useState([]);
@@ -175,6 +196,11 @@ const PanchayatHub = () => {
         ]);
         setWorks(worksList);
         setOfficials(dirList);
+        const targetWorkId = searchParams.get('workId');
+        if (targetWorkId) {
+          const found = worksList.find((w) => String(w._id) === String(targetWorkId));
+          if (found) setSelectedWork(found);
+        }
       } catch {}
     };
 
@@ -463,7 +489,7 @@ const PanchayatHub = () => {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabChange(tab.id)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap transition-all cursor-pointer ${
                   active ? 'bg-card text-emerald-600 shadow-xs' : 'text-muted-foreground hover:text-foreground'
                 }`}
@@ -660,7 +686,16 @@ const PanchayatHub = () => {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {notices.map((n, idx) => (
-                <article key={n._id || idx} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-1.5">
+                <article
+                  key={n._id || idx}
+                  onClick={() => setSelectedNotice(n)}
+                  className="p-3 rounded-xl bg-secondary/20 border border-border hover:border-amber-500/40 transition-all cursor-pointer space-y-2"
+                >
+                  {n.imageUrl && (
+                    <div className="w-full h-36 rounded-lg overflow-hidden border border-border bg-secondary">
+                      <img src={n.imageUrl} alt={n.title} className="w-full h-full object-cover" />
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="text-xs font-extrabold text-foreground">{n.title}</h3>
                     {n.priority === 'High' && (
@@ -669,14 +704,12 @@ const PanchayatHub = () => {
                       </span>
                     )}
                   </div>
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">{n.content}</p>
+                  <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-3">{n.content}</p>
                   <div className="flex items-center justify-between pt-1 text-[10px] text-muted-foreground">
                     <span>{n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-IN') : (isHi ? 'ग्राम पंचायत कार्यालय' : 'Gram Panchayat Office')}</span>
-                    {n.link && (
-                      <a href={n.link} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-0.5">
-                        {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
+                    <span className="text-emerald-600 font-bold">
+                      {isHi ? 'पूरा पढ़ें →' : 'View Details →'}
+                    </span>
                   </div>
                 </article>
               ))}
@@ -697,29 +730,55 @@ const PanchayatHub = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {works.map((w) => (
-                <div key={w._id} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-bold text-foreground">{w.title}</h3>
-                      <p className="text-[10px] text-muted-foreground">{w.category} · {w.village}{w.wardNumber ? ` (${w.wardNumber})` : ''}</p>
+              {works.map((w) => {
+                const gallery = Array.from(new Set([...(Array.isArray(w.photos) ? w.photos : []), ...(w.imageUrl ? [w.imageUrl] : [])].filter(Boolean)));
+                return (
+                  <div
+                    key={w._id}
+                    onClick={() => setSelectedWork(w)}
+                    className="p-3 rounded-xl bg-secondary/20 border border-border hover:border-emerald-500/50 transition-all cursor-pointer space-y-2.5"
+                  >
+                    {gallery.length > 0 && (
+                      <div className="relative w-full h-40 rounded-lg overflow-hidden border border-border bg-secondary">
+                        <img src={gallery[0]} alt={w.title} className="w-full h-full object-cover" />
+                        <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-bold inline-flex items-center gap-1">
+                          <Camera className="w-3 h-3" /> {gallery.length} {isHi ? 'फोटो' : gallery.length === 1 ? 'Photo' : 'Photos'}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs font-bold text-foreground">{w.title}</h3>
+                        <p className="text-[10px] text-muted-foreground">{w.category} · {w.village}{w.wardNumber ? ` (${w.wardNumber})` : ''}</p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">
+                        {w.status}
+                      </span>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
-                      {w.status}
-                    </span>
+                    {w.description && <p className="text-[11px] text-muted-foreground line-clamp-2">{w.description}</p>}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] font-semibold">
+                        <span className="text-emerald-700 dark:text-emerald-400">{isHi ? 'बजट:' : 'Budget:'} ₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+                        <span className="text-foreground">{w.progress || 0}% {isHi ? 'पूर्ण' : 'Complete'}</span>
+                      </div>
+                      <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${w.progress || 0}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
+                      <span className="text-muted-foreground inline-flex items-center gap-1">
+                        <ImageIcon className="w-3 h-3 text-sky-600" />
+                        {gallery.length > 0
+                          ? (isHi ? `${gallery.length} फोटो उपलब्ध` : `${gallery.length} photo(s) available`)
+                          : (isHi ? 'फोटो अभी अपलोड नहीं' : 'No photos uploaded yet')}
+                      </span>
+                      <span className="text-emerald-600 font-bold hover:underline">
+                        {isHi ? 'पूरा विवरण देखें →' : 'View Details & Photos →'}
+                      </span>
+                    </div>
                   </div>
-                  {w.description && <p className="text-[11px] text-muted-foreground">{w.description}</p>}
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px] font-semibold">
-                      <span className="text-emerald-700 dark:text-emerald-400">{isHi ? 'बजट:' : 'Budget:'} ₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
-                      <span className="text-foreground">{w.progress || 0}% {isHi ? 'पूर्ण' : 'Complete'}</span>
-                    </div>
-                    <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${w.progress || 0}%` }} />
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -743,13 +802,22 @@ const PanchayatHub = () => {
                   o.role === 'sachiv' ? (isHi ? 'ग्राम सचिव' : 'Gram Sachiv') :
                   o.role === 'district_admin' ? (isHi ? 'ज़िला अधिकारी' : 'District Officer') : (isHi ? 'वार्ड सदस्य' : 'Ward Member');
                 return (
-                  <div key={o._id} className="p-3 rounded-xl bg-secondary/20 border border-border flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-foreground truncate">{o.name || o.email}</p>
-                      <p className="text-[10px] font-bold text-emerald-600">
-                        {roleLabel}{o.wardNumber ? ` · ${o.wardNumber}` : ''}
-                      </p>
-                      <p className="text-[10px] text-muted-foreground truncate">{o.village || o.district}</p>
+                  <div key={o._id} className="p-3 rounded-xl bg-secondary/20 border border-border flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {o.profileImage ? (
+                        <img src={o.profileImage} alt={o.name} className="w-9 h-9 rounded-full object-cover border border-border shrink-0" />
+                      ) : (
+                        <span className="w-9 h-9 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-xs font-black flex items-center justify-center shrink-0">
+                          {(o.name || 'A').charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-foreground truncate">{o.name || o.email}</p>
+                        <p className="text-[10px] font-bold text-emerald-600">
+                          {roleLabel}{o.wardNumber ? ` · ${o.wardNumber}` : ''}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">{o.village || o.district}</p>
+                      </div>
                     </div>
                     {o.mobile && (
                       <div className="flex items-center gap-1 shrink-0">
@@ -953,6 +1021,143 @@ const PanchayatHub = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Vikas Karya Detail & Photo Gallery Modal */}
+      {selectedWork && (() => {
+        const gallery = Array.from(new Set([...(Array.isArray(selectedWork.photos) ? selectedWork.photos : []), ...(selectedWork.imageUrl ? [selectedWork.imageUrl] : [])].filter(Boolean)));
+        return (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3" onClick={() => setSelectedWork(null)}>
+            <div className="bg-card w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border p-4 shadow-xl space-y-3" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2.5">
+                <div>
+                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 mb-1">
+                    {selectedWork.category} · {selectedWork.status}
+                  </span>
+                  <h3 className="text-sm font-black text-foreground">{selectedWork.title}</h3>
+                  <p className="text-[11px] text-muted-foreground">
+                    {selectedWork.village}{selectedWork.wardNumber ? ` · ${selectedWork.wardNumber}` : ''}{selectedWork.district ? `, ${selectedWork.district}` : ''}
+                  </p>
+                </div>
+                <button type="button" onClick={() => setSelectedWork(null)} className="p-1 rounded-lg hover:bg-secondary cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <div className="p-2.5 rounded-xl bg-secondary/40 border border-border/60">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'स्वीकृत बजट' : 'Sanctioned Budget'}</p>
+                  <p className="text-sm font-black text-emerald-600">₹{Number(selectedWork.budget || 0).toLocaleString('en-IN')}</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-secondary/40 border border-border/60">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कार्य प्रगति' : 'Progress'}</p>
+                  <p className="text-sm font-black text-foreground">{selectedWork.progress || 0}%</p>
+                </div>
+                <div className="p-2.5 rounded-xl bg-secondary/40 border border-border/60 col-span-2 sm:col-span-1">
+                  <p className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'दिनांक' : 'Logged On'}</p>
+                  <p className="text-xs font-bold text-foreground inline-flex items-center gap-1">
+                    <Calendar className="w-3 h-3 text-sky-600" />
+                    {selectedWork.createdAt ? new Date(selectedWork.createdAt).toLocaleDateString('en-IN') : 'N/A'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="h-2 w-full bg-secondary rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-600 rounded-full transition-all" style={{ width: `${selectedWork.progress || 0}%` }} />
+                </div>
+              </div>
+
+              {selectedWork.description && (
+                <div className="p-3 rounded-xl bg-secondary/20 border border-border/60">
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase mb-1">{isHi ? 'कार्य का विवरण' : 'Work Description'}</p>
+                  <p className="text-xs text-foreground leading-relaxed">{selectedWork.description}</p>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <h4 className="text-xs font-extrabold uppercase tracking-wide text-foreground flex items-center gap-1.5">
+                  <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                  {isHi ? `कार्य स्थल की फोटो (${gallery.length})` : `Site Photos (${gallery.length})`}
+                </h4>
+                {gallery.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+                    {isHi ? 'इस विकास कार्य की कोई फोटो अभी ग्राम पंचायत द्वारा अपलोड नहीं की गई है।' : 'No site photos have been uploaded for this work by the Gram Panchayat yet.'}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {gallery.map((imgUrl, idx) => (
+                      <button
+                        key={imgUrl + idx}
+                        type="button"
+                        onClick={() => setLightboxImg(imgUrl)}
+                        className="group relative aspect-video rounded-xl overflow-hidden border border-border bg-secondary cursor-pointer"
+                      >
+                        <img src={imgUrl} alt={`${selectedWork.title} ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[9px] font-bold">
+                          {isHi ? 'बड़ा देखें' : 'Zoom'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Notice Detail Modal */}
+      {selectedNotice && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3" onClick={() => setSelectedNotice(null)}>
+          <div className="bg-card w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border p-4 shadow-xl space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-2 border-b border-border/60 pb-2">
+              <div>
+                <span className="text-[10px] font-bold text-amber-600 uppercase">{isHi ? 'आधिकारिक पंचायत सूचना' : 'Official Panchayat Notice'}</span>
+                <h3 className="text-sm font-black text-foreground">{selectedNotice.title}</h3>
+              </div>
+              <button type="button" onClick={() => setSelectedNotice(null)} className="p-1 rounded-lg hover:bg-secondary cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {selectedNotice.imageUrl && (
+              <img
+                src={selectedNotice.imageUrl}
+                alt={selectedNotice.title}
+                onClick={() => setLightboxImg(selectedNotice.imageUrl)}
+                className="w-full max-h-64 object-cover rounded-xl border border-border cursor-pointer"
+              />
+            )}
+            <p className="text-xs text-foreground leading-relaxed whitespace-pre-line">{selectedNotice.content}</p>
+            <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
+              <span>{selectedNotice.createdAt ? new Date(selectedNotice.createdAt).toLocaleDateString('en-IN') : ''}</span>
+              {selectedNotice.link && (
+                <a href={selectedNotice.link} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-1">
+                  {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxImg && (
+        <div className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center p-4" onClick={() => setLightboxImg(null)}>
+          <button
+            type="button"
+            onClick={() => setLightboxImg(null)}
+            className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={lightboxImg}
+            alt="Full preview"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[88vh] rounded-xl object-contain shadow-2xl"
+          />
         </div>
       )}
     </div>

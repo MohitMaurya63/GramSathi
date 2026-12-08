@@ -12,7 +12,7 @@ import {
   AlertCircle, Search, MapPin, Trash2, RefreshCw, ExternalLink, Send,
   Users, UserPlus, Hammer, FileSpreadsheet, Phone, ShieldCheck,
   TrendingUp, Plus, X, Download, Menu, Sun, Moon, LogOut, User, Home,
-  LayoutDashboard, BarChart3
+  LayoutDashboard, BarChart3, Camera, Image as ImageIcon
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -98,6 +98,8 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [workProgress, setWorkProgress] = useState('25');
   const [workWard, setWorkWard] = useState('Ward 1');
   const [workDesc, setWorkDesc] = useState('');
+  const [workPhotos, setWorkPhotos] = useState([]);
+  const [uploadingWorkPhotos, setUploadingWorkPhotos] = useState(false);
   const [savingWork, setSavingWork] = useState(false);
   const [updatingWorkId, setUpdatingWorkId] = useState(null);
 
@@ -262,6 +264,47 @@ const PanchayatPanel = ({ standalone = false }) => {
     }
   };
 
+  const uploadImagesBatch = async (files) => {
+    const formData = new FormData();
+    Array.from(files).slice(0, 5).forEach((f) => formData.append('images', f));
+    const { data } = await api.post('/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data?.urls || [];
+  };
+
+  const handleWorkPhotoSelect = async (e) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    try {
+      setUploadingWorkPhotos(true);
+      const urls = await uploadImagesBatch(files);
+      setWorkPhotos((prev) => Array.from(new Set([...prev, ...urls])).slice(0, 6));
+      toast.success(isHi ? 'फोटो अपलोड हो गई!' : 'Photos uploaded!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'फोटो अपलोड विफल' : 'Photo upload failed'));
+    } finally {
+      setUploadingWorkPhotos(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAppendPhotosToWork = async (workId, files) => {
+    if (!files || files.length === 0) return;
+    try {
+      setUpdatingWorkId(workId);
+      const urls = await uploadImagesBatch(files);
+      if (urls.length === 0) return;
+      await api.put(`/complaints/works/${workId}`, { appendPhotos: urls });
+      toast.success(isHi ? 'कार्य की फोटो जुड़ गई!' : 'Work photos added!');
+      loadPanel();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'फोटो जोड़ने में त्रुटि' : 'Failed to add photos'));
+    } finally {
+      setUpdatingWorkId(null);
+    }
+  };
+
   const handleAddWork = async (e) => {
     e.preventDefault();
     if (!workTitle.trim()) {
@@ -277,11 +320,14 @@ const PanchayatPanel = ({ standalone = false }) => {
         progress: Number(workProgress) || 0,
         wardNumber: workWard,
         description: workDesc.trim(),
+        photos: workPhotos,
+        imageUrl: workPhotos[0] || '',
       });
       toast.success(isHi ? 'विकास कार्य जोड़ा गया!' : 'Vikas Karya added!');
       setWorkTitle('');
       setWorkBudget('');
       setWorkDesc('');
+      setWorkPhotos([]);
       loadPanel();
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'कार्य जोड़ने में त्रुटि' : 'Failed to create work'));
@@ -292,7 +338,7 @@ const PanchayatPanel = ({ standalone = false }) => {
 
   const handleUpdateWorkProgress = async (work, nextProgress) => {
     const pct = Math.max(0, Math.min(100, Number(nextProgress)));
-    const nextStatus = pct >= 100 ? 'Completed' : pct > 0 ? 'In Progress' : 'Sanctioned';
+    const nextStatus = pct >= 100 ? 'Completed' : pct > 0 ? 'Ongoing' : 'Planned';
     try {
       setUpdatingWorkId(work._id);
       await api.put(`/complaints/works/${work._id}`, { progress: pct, status: nextStatus });
@@ -777,9 +823,34 @@ const PanchayatPanel = ({ standalone = false }) => {
                     placeholder={isHi ? 'संक्षिप्त विवरण...' : 'Short description...'}
                     className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border text-foreground"
                   />
+                  <div className="space-y-1.5">
+                    <label className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-emerald-500/50 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold cursor-pointer hover:bg-emerald-500/10">
+                      <Camera className="w-3.5 h-3.5" />
+                      {uploadingWorkPhotos
+                        ? (isHi ? 'फोटो अपलोड हो रही...' : 'Uploading photos...')
+                        : (isHi ? 'कार्य स्थल की फोटो जोड़ें (अधिकतम 6)' : 'Upload Site Photos (up to 6)')}
+                      <input type="file" accept="image/*" multiple onChange={handleWorkPhotoSelect} disabled={uploadingWorkPhotos} className="hidden" />
+                    </label>
+                    {workPhotos.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {workPhotos.map((url, idx) => (
+                          <div key={url + idx} className="relative w-12 h-12 rounded-lg overflow-hidden border border-border">
+                            <img src={url} alt={`Work ${idx + 1}`} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setWorkPhotos((prev) => prev.filter((_, i) => i !== idx))}
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center text-[10px] cursor-pointer"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                   <button
                     type="submit"
-                    disabled={savingWork}
+                    disabled={savingWork || uploadingWorkPhotos}
                     className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
                   >
                     {savingWork ? (isHi ? 'सेव हो रहा...' : 'Saving...') : (isHi ? '+ विकास कार्य जोड़ें' : '+ Add Work')}
@@ -816,22 +887,51 @@ const PanchayatPanel = ({ standalone = false }) => {
                         <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
                           <div className="h-full bg-emerald-600 transition-all" style={{ width: `${w.progress || 0}%` }} />
                         </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          {[25, 50, 75, 100].map((pct) => (
-                            <button
-                              key={pct}
-                              type="button"
+                        {(() => {
+                          const gallery = Array.from(new Set([...(Array.isArray(w.photos) ? w.photos : []), ...(w.imageUrl ? [w.imageUrl] : [])].filter(Boolean)));
+                          return gallery.length > 0 ? (
+                            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                              {gallery.map((imgUrl, idx) => (
+                                <a key={imgUrl + idx} href={imgUrl} target="_blank" rel="noreferrer" className="shrink-0 w-12 h-12 rounded-lg overflow-hidden border border-border hover:opacity-90">
+                                  <img src={imgUrl} alt={`${w.title} ${idx + 1}`} className="w-full h-full object-cover" />
+                                </a>
+                              ))}
+                            </div>
+                          ) : null;
+                        })()}
+                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {[25, 50, 75, 100].map((pct) => (
+                              <button
+                                key={pct}
+                                type="button"
+                                disabled={updatingWorkId === w._id}
+                                onClick={() => handleUpdateWorkProgress(w, pct)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                                  Number(w.progress) === pct
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-background text-foreground border-border hover:border-emerald-500'
+                                }`}
+                              >
+                                {pct === 100 ? (isHi ? '100% पूर्ण' : '100% Done') : `${pct}%`}
+                              </button>
+                            ))}
+                          </div>
+                          <label className="px-2 py-0.5 rounded text-[10px] font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 cursor-pointer inline-flex items-center gap-1 hover:bg-emerald-500/20">
+                            <Camera className="w-3 h-3" />
+                            {isHi ? '+ फोटो जोड़ें' : '+ Add Photo'}
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
                               disabled={updatingWorkId === w._id}
-                              onClick={() => handleUpdateWorkProgress(w, pct)}
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                                Number(w.progress) === pct
-                                  ? 'bg-emerald-600 text-white border-emerald-600'
-                                  : 'bg-background text-foreground border-border hover:border-emerald-500'
-                              }`}
-                            >
-                              {pct === 100 ? (isHi ? '100% पूर्ण' : '100% Done') : `${pct}%`}
-                            </button>
-                          ))}
+                              onChange={(e) => {
+                                handleAppendPhotosToWork(w._id, e.target.files);
+                                e.target.value = '';
+                              }}
+                              className="hidden"
+                            />
+                          </label>
                         </div>
                       </div>
                     ))

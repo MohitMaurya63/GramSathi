@@ -532,12 +532,12 @@ const Home = () => {
             <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
               <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
                 <span className="flex items-center gap-1"><Users className="w-3 h-3 text-emerald-600" /> {isHi ? 'ग्राम प्रधान व अधिकारी' : 'Panchayat Officials'}</span>
-                <Link to="/panchayat" className="text-[10px] font-bold text-emerald-600 hover:underline">{panchayatSnapshot.officials.length}</Link>
+                <Link to="/panchayat?tab=officials" className="text-[10px] font-bold text-emerald-600 hover:underline">{panchayatSnapshot.officials.length}</Link>
               </div>
               {panchayatSnapshot.officials.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई अधिकारी सूचीबद्ध नहीं' : 'No officials listed yet'}</p>
               ) : panchayatSnapshot.officials.map((o) => (
-                <div key={o._id} className="text-[11px] font-semibold text-foreground flex items-center justify-between gap-1.5">
+                <Link key={o._id} to="/panchayat?tab=officials" className="text-[11px] font-semibold text-foreground hover:text-emerald-600 flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {o.profileImage ? (
                       <img src={o.profileImage} alt={o.name} className="w-5 h-5 rounded-full object-cover border border-border shrink-0" />
@@ -551,7 +551,7 @@ const Home = () => {
                   <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 uppercase shrink-0">
                     {o.role?.replace('_', ' ')}
                   </span>
-                </div>
+                </Link>
               ))}
             </div>
 
@@ -559,12 +559,12 @@ const Home = () => {
             <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
               <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
                 <span className="flex items-center gap-1"><Megaphone className="w-3 h-3 text-amber-600" /> {isHi ? 'ताज़ा पंचायत सूचनाएं' : 'Latest Notices'}</span>
-                <Link to="/panchayat" className="text-[10px] font-bold text-amber-600 hover:underline">{panchayatSnapshot.notices.length}</Link>
+                <Link to="/panchayat?tab=notices" className="text-[10px] font-bold text-amber-600 hover:underline">{panchayatSnapshot.notices.length}</Link>
               </div>
               {panchayatSnapshot.notices.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई नई सूचना नहीं' : 'No recent notices'}</p>
               ) : panchayatSnapshot.notices.map((n) => (
-                <Link key={n._id} to="/panchayat" className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground hover:text-emerald-600">
+                <Link key={n._id} to="/panchayat?tab=notices" className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground hover:text-emerald-600">
                   {n.imageUrl && (
                     <img src={n.imageUrl} alt={n.title} className="w-6 h-6 rounded object-cover border border-border shrink-0" />
                   )}
@@ -577,26 +577,29 @@ const Home = () => {
             <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
               <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
                 <span className="flex items-center gap-1"><Hammer className="w-3 h-3 text-sky-600" /> {isHi ? 'गाँव के विकास कार्य' : 'Development Works'}</span>
-                <Link to="/panchayat" className="text-[10px] font-bold text-sky-600 hover:underline">{panchayatSnapshot.works.length}</Link>
+                <Link to="/panchayat?tab=works" className="text-[10px] font-bold text-sky-600 hover:underline">{panchayatSnapshot.works.length}</Link>
               </div>
               {panchayatSnapshot.works.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई कार्य दर्ज नहीं' : 'No works logged yet'}</p>
-              ) : panchayatSnapshot.works.map((w) => (
-                <div key={w._id} className="flex items-center gap-2">
-                  {w.imageUrl && (
-                    <img src={w.imageUrl} alt={w.title} className="w-7 h-7 rounded-lg object-cover border border-border shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="text-[11px] font-semibold text-foreground flex justify-between gap-2">
-                      <span className="truncate">{w.title}</span>
-                      <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{w.progress || 0}%</span>
+              ) : panchayatSnapshot.works.map((w) => {
+                const thumb = w.photos?.[0] || w.imageUrl;
+                return (
+                  <Link key={w._id} to={`/panchayat?tab=works&workId=${w._id}`} className="flex items-center gap-2 group">
+                    {thumb && (
+                      <img src={thumb} alt={w.title} className="w-7 h-7 rounded-lg object-cover border border-border shrink-0" />
+                    )}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-[11px] font-semibold text-foreground group-hover:text-emerald-600 flex justify-between gap-2">
+                        <span className="truncate">{w.title}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{w.progress || 0}%</span>
+                      </div>
+                      <div className="w-full h-1 bg-border rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                      </div>
                     </div>
-                    <div className="w-full h-1 bg-border rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
-                    </div>
-                  </div>
-                </div>
-              ))}
+                  </Link>
+                );
+              })}
             </div>
 
             {/* 4. Gram Complaints Tracker */}
@@ -604,7 +607,7 @@ const Home = () => {
               <div>
                 <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between mb-1">
                   <span className="flex items-center gap-1"><FileCheck2 className="w-3 h-3 text-rose-600" /> {isHi ? 'ग्राम शिकायतें' : 'Gram Complaints'}</span>
-                  <span className="text-[10px] font-bold text-foreground">{panchayatSnapshot.complaints.length}</span>
+                  <Link to="/panchayat?tab=complaints" className="text-[10px] font-bold text-rose-600 hover:underline">{panchayatSnapshot.complaints.length}</Link>
                 </div>
                 <div className="flex items-center gap-2 text-[10px] font-bold">
                   <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400">
