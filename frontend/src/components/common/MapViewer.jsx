@@ -24,12 +24,50 @@ const mapOptions = {
   ]
 };
 
-const MapViewer = ({ 
-  center = defaultCenter, 
-  zoom = 12, 
-  markers = [], // Array of { lat, lng, id, title, icon, onClick }
-  directionsRoute = null, // DirectionsResult object
-  className = "w-full h-[400px] rounded-xl overflow-hidden border border-border" 
+const HAS_GOOGLE_MAPS_KEY = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
+
+const OsmFallbackMap = ({ center, markers, className }) => {
+  const lat = Number(center?.lat) || defaultCenter.lat;
+  const lng = Number(center?.lng) || defaultCenter.lng;
+  const delta = 0.08;
+  const bbox = `${(lng - delta).toFixed(4)},${(lat - delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat + delta).toFixed(4)}`;
+  const osmUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat},${lng}`;
+  const externalUrl = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
+  return (
+    <div className={`relative bg-muted ${className}`}>
+      <iframe
+        title="Service Location Map"
+        src={osmUrl}
+        className="w-full h-full border-0"
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+      />
+      <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
+        {markers.length > 0 && (
+          <span className="px-2.5 py-1 rounded-lg bg-card/95 backdrop-blur-xs border border-border text-[11px] font-bold text-foreground shadow-sm">
+            {markers.length} {markers.length === 1 ? 'Provider' : 'Providers'}
+          </span>
+        )}
+        <a
+          href={externalUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-sm transition-colors"
+        >
+          Open Map ↗
+        </a>
+      </div>
+    </div>
+  );
+};
+
+const GoogleMapViewer = ({
+  center = defaultCenter,
+  zoom = 12,
+  markers = [],
+  directionsRoute = null,
+  className = "w-full h-[400px] rounded-xl overflow-hidden border border-border"
 }) => {
   const { isLoaded } = useJsApiLoader({
     id: 'google-map-script',
@@ -125,6 +163,13 @@ const MapViewer = ({
       </GoogleMap>
     </div>
   );
+};
+
+const MapViewer = (props) => {
+  if (!HAS_GOOGLE_MAPS_KEY) {
+    return <OsmFallbackMap {...props} />;
+  }
+  return <GoogleMapViewer {...props} />;
 };
 
 export default MapViewer;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import MapViewer from '../../components/common/MapViewer';
 import { MapPin, Navigation, Loader2 } from 'lucide-react';
@@ -14,6 +15,7 @@ const NearbyServices = () => {
   const [location, setLocation] = useState(null);
   const [usingFallbackLoc, setUsingFallbackLoc] = useState(false);
   const [services, setServices] = useState([]);
+  const [expandedRadius, setExpandedRadius] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState('All');
 
@@ -55,9 +57,16 @@ const NearbyServices = () => {
   const fetchNearbyServices = async (lat, lng, type = '') => {
     try {
       setLoading(true);
-      const url = `/search/nearby?latitude=${lat}&longitude=${lng}&radius=20${type !== 'All' && type ? `&serviceType=${type}` : ''}`;
-      const res = await api.get(url);
-      setServices(res.data.data || []);
+      setExpandedRadius(false);
+      const typeParam = type && type !== 'All' ? `&serviceType=${type}` : '';
+      const res = await api.get(`/search/nearby?latitude=${lat}&longitude=${lng}&radius=20${typeParam}`);
+      let list = res.data?.data || [];
+      if (list.length === 0) {
+        const wideRes = await api.get(`/search/nearby?latitude=${lat}&longitude=${lng}&radius=250${typeParam}`);
+        list = wideRes.data?.data || [];
+        if (list.length > 0) setExpandedRadius(true);
+      }
+      setServices(list);
     } catch (err) {
       toast.error(isHi ? 'आस-पास की सेवाएं लोड करने में विफल' : 'Failed to load nearby services');
     } finally {
@@ -150,21 +159,28 @@ const NearbyServices = () => {
           {/* Sidebar List */}
           <div className="w-full lg:w-1/3 flex flex-col gap-4">
             {/* Filters */}
-            <div className="flex overflow-x-auto no-scrollbar gap-2 pb-2">
+            <div className="flex flex-wrap gap-1.5">
               {filters.map(f => (
                 <button
                   key={f}
+                  type="button"
                   onClick={() => handleFilterChange(f)}
-                  className={`px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors border ${
-                    activeFilter === f 
-                    ? 'bg-primary text-primary-foreground border-primary' 
-                    : 'bg-card text-foreground border-border hover:border-primary/50'
+                  className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer ${
+                    activeFilter === f
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-card text-foreground border-border hover:border-emerald-500/50'
                   }`}
                 >
                   {getCategoryLabel(f)}
                 </button>
               ))}
             </div>
+
+            {expandedRadius && (
+              <div className="px-2.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                {isHi ? '20 किमी में कोई सेवा नहीं मिली — नजदीकी जिलों की सेवाएं दिख रही हैं।' : 'No providers within 20km — showing nearest regional providers.'}
+              </div>
+            )}
 
             {/* List */}
             <div className="flex-1 overflow-y-auto bg-card border border-border rounded-2xl shadow-sm p-4 space-y-3 min-h-[300px]">
@@ -196,7 +212,12 @@ const NearbyServices = () => {
                       <span className="font-semibold text-foreground">
                         ₹{s.ratePerHour || s.dailyRate || s.visitCharge}
                       </span>
-                      <button className="text-primary hover:underline font-medium">{isHi ? 'देखें' : 'View'}</button>
+                      <Link
+                        to={`/services?tab=${String(s.serviceCategory || 'tractor').toLowerCase()}`}
+                        className="text-emerald-600 dark:text-emerald-400 hover:underline font-bold text-xs"
+                      >
+                        {isHi ? 'बुक करें →' : 'Book Now →'}
+                      </Link>
                     </div>
                   </motion.div>
                 ))

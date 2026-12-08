@@ -703,6 +703,20 @@ async function run() {
     ]);
   }
 
+  const gondaCoords = { type: 'Point', coordinates: [81.961, 27.133] };
+  const paraspurCoords = { type: 'Point', coordinates: [81.894, 27.081] };
+  await Promise.all([
+    Tractor.updateMany({ 'location.coordinates': [0, 0] }, { $set: { location: gondaCoords } }),
+    JCB.updateMany({ 'location.coordinates': [0, 0], village: 'Andupur' }, { $set: { location: gondaCoords } }),
+    JCB.updateMany({ 'location.coordinates': [0, 0], village: 'Paraspur' }, { $set: { location: paraspurCoords } }),
+    Labour.updateMany({ 'location.coordinates': [0, 0], village: 'Andupur' }, { $set: { location: gondaCoords } }),
+    Labour.updateMany({ 'location.coordinates': [0, 0], village: 'Paraspur' }, { $set: { location: paraspurCoords } }),
+    Electrician.updateMany({ 'location.coordinates': [0, 0], village: 'Andupur' }, { $set: { location: gondaCoords } }),
+    Electrician.updateMany({ 'location.coordinates': [0, 0], village: 'Paraspur' }, { $set: { location: paraspurCoords } }),
+    Plumber.updateMany({ 'location.coordinates': [0, 0], village: 'Andupur' }, { $set: { location: gondaCoords } }),
+    Plumber.updateMany({ 'location.coordinates': [0, 0], village: 'Paraspur' }, { $set: { location: paraspurCoords } }),
+  ]);
+
   console.log('✅ All 14 role accounts and realistic domain data seeded successfully!');
   await mongoose.disconnect();
 }
