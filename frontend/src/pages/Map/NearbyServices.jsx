@@ -6,35 +6,41 @@ import { toast } from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 
+const DEFAULT_COORDS = { lat: 27.133, lng: 81.961 }; // Gonda, UP fallback
+
 const NearbyServices = () => {
   const { i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
   const [location, setLocation] = useState(null);
+  const [usingFallbackLoc, setUsingFallbackLoc] = useState(false);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
   const [activeFilter, setActiveFilter] = useState('All');
 
-  // Request location
+  // Request location (falls back to default district center if GPS denied/unavailable)
   const getUserLocation = () => {
     setLoading(true);
     if (!navigator.geolocation) {
-      setError(isHi ? 'आपके ब्राउज़र में लोकेशन सेवा समर्थित नहीं है' : 'Geolocation is not supported by your browser');
-      setLoading(false);
+      setUsingFallbackLoc(true);
+      setLocation(DEFAULT_COORDS);
+      fetchNearbyServices(DEFAULT_COORDS.lat, DEFAULT_COORDS.lng, activeFilter);
       return;
     }
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const { latitude, longitude } = position.coords;
+        setUsingFallbackLoc(false);
         setLocation({ lat: latitude, lng: longitude });
-        fetchNearbyServices(latitude, longitude);
+        fetchNearbyServices(latitude, longitude, activeFilter);
         updateUserBackendLocation(latitude, longitude);
       },
-      (error) => {
-        setError(isHi ? 'आस-पास के सेवा प्रदाताओं को खोजने के लिए कृपया लोकेशन सेवा चालू करें।' : 'Please enable location services to find nearby providers.');
-        setLoading(false);
-      }
+      () => {
+        setUsingFallbackLoc(true);
+        setLocation(DEFAULT_COORDS);
+        fetchNearbyServices(DEFAULT_COORDS.lat, DEFAULT_COORDS.lng, activeFilter);
+      },
+      { timeout: 6000 }
     );
   };
 
@@ -85,11 +91,11 @@ const NearbyServices = () => {
 
   // Convert backend services to markers
   const markers = services.map(s => {
-    let iconUrl = 'http://maps.google.com/mapfiles/ms/icons/red-dot.png';
-    if (s.serviceCategory === 'Tractor') iconUrl = 'http://maps.google.com/mapfiles/ms/icons/green-dot.png';
-    else if (s.serviceCategory === 'JCB') iconUrl = 'http://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
-    else if (s.serviceCategory === 'Plumber') iconUrl = 'http://maps.google.com/mapfiles/ms/icons/blue-dot.png';
-    else if (s.serviceCategory === 'Electrician') iconUrl = 'http://maps.google.com/mapfiles/ms/icons/purple-dot.png';
+    let iconUrl = 'https://maps.google.com/mapfiles/ms/icons/red-dot.png';
+    if (s.serviceCategory === 'Tractor') iconUrl = 'https://maps.google.com/mapfiles/ms/icons/green-dot.png';
+    else if (s.serviceCategory === 'JCB') iconUrl = 'https://maps.google.com/mapfiles/ms/icons/yellow-dot.png';
+    else if (s.serviceCategory === 'Plumber') iconUrl = 'https://maps.google.com/mapfiles/ms/icons/blue-dot.png';
+    else if (s.serviceCategory === 'Electrician') iconUrl = 'https://maps.google.com/mapfiles/ms/icons/purple-dot.png';
 
     return {
       id: s._id,
@@ -115,34 +121,32 @@ const NearbyServices = () => {
   const filters = ['All', 'Tractor', 'JCB', 'Labour', 'Electrician', 'Plumber'];
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto min-h-[calc(100vh-4rem)] flex flex-col">
-      <header className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-foreground tracking-tight font-heading">{isHi ? 'आस-पास की सेवाएं' : 'Nearby Services'}</h1>
-          <p className="text-muted-foreground mt-2">{isHi ? 'अपने वर्तमान स्थान के पास उपलब्ध सेवा प्रदाताओं को खोजें।' : 'Find available service providers exactly where you are.'}</p>
+    <div className="space-y-3 min-h-[calc(100vh-8rem)] flex flex-col">
+      <header className="bg-card rounded-2xl border border-border p-3.5 shadow-xs flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shrink-0">
+            <MapPin className="w-4.5 h-4.5" />
+          </div>
+          <div>
+            <h1 className="text-base font-extrabold text-foreground leading-tight">{isHi ? 'आस-पास की सेवाएं (मैप)' : 'Nearby Services Map'}</h1>
+            <p className="text-[11px] text-muted-foreground">
+              {usingFallbackLoc
+                ? (isHi ? 'डिफ़ॉल्ट क्षेत्र (गोंडा) दिख रहा है — सटीक दूरी के लिए GPS चालू करें' : 'Showing default area (Gonda) — enable GPS for exact distance')
+                : (isHi ? 'अपने वर्तमान स्थान के 20 किमी दायरे में उपलब्ध सेवाएं' : 'Find available service providers within 20km of your location')}
+            </p>
+          </div>
         </div>
-        <button 
+        <button
+          type="button"
           onClick={getUserLocation}
-          className="flex items-center gap-2 px-4 py-2 bg-primary/10 text-primary rounded-lg font-medium hover:bg-primary/20 transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shrink-0"
         >
-          <Navigation className="w-4 h-4" />
-          {isHi ? 'लोकेशन अपडेट करें' : 'Update Location'}
+          <Navigation className="w-3.5 h-3.5" />
+          {isHi ? 'मेरी GPS लोकेशन लें' : 'Use My GPS'}
         </button>
       </header>
 
-      {error ? (
-        <div className="flex-1 flex items-center justify-center bg-card rounded-2xl border border-border">
-          <div className="text-center max-w-md p-6">
-            <MapPin className="w-16 h-16 text-muted-foreground mx-auto mb-4 opacity-50" />
-            <h2 className="text-xl font-bold text-foreground mb-2">{isHi ? 'लोकेशन आवश्यक है' : 'Location Required'}</h2>
-            <p className="text-muted-foreground mb-6">{error}</p>
-            <button onClick={getUserLocation} className="px-6 py-2.5 bg-primary text-primary-foreground rounded-xl font-medium">
-              {isHi ? 'लोकेशन चालू करें' : 'Enable Location'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex-1 flex flex-col lg:flex-row gap-6">
+      <div className="flex-1 flex flex-col lg:flex-row gap-3">
           {/* Sidebar List */}
           <div className="w-full lg:w-1/3 flex flex-col gap-4">
             {/* Filters */}
@@ -183,7 +187,7 @@ const NearbyServices = () => {
                   >
                     <div className="flex justify-between items-start mb-2">
                       <h3 className="font-bold text-foreground">{getCategoryLabel(s.serviceCategory)}</h3>
-                      <span className="text-xs font-semibold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">
+                      <span className="text-xs font-semibold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full">
                         {(s.distance / 1000).toFixed(1)} {isHi ? 'किमी' : 'km'}
                       </span>
                     </div>
@@ -201,12 +205,12 @@ const NearbyServices = () => {
           </div>
 
           {/* Map View */}
-          <div className="w-full lg:w-2/3 h-[500px] lg:h-auto relative rounded-2xl overflow-hidden border border-border shadow-sm">
+          <div className="w-full lg:w-2/3 min-h-[420px] lg:h-auto relative rounded-2xl overflow-hidden border border-border shadow-sm">
             {location ? (
-              <MapViewer 
-                center={location} 
-                zoom={11} 
-                markers={markers} 
+              <MapViewer
+                center={location}
+                zoom={11}
+                markers={markers}
                 className="w-full h-full absolute inset-0"
               />
             ) : (
@@ -216,7 +220,6 @@ const NearbyServices = () => {
             )}
           </div>
         </div>
-      )}
     </div>
   );
 };
