@@ -4,10 +4,17 @@ import { ShoppingBag, MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import api from '../../api/axios';
 
+const DEFAULT_MARKET_IMAGES = [
+  'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=85',
+  'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=600&q=85',
+  'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=85'
+];
+
 const LocalMarketplace = () => {
   const { t } = useTranslation();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [brokenImages, setBrokenImages] = useState({});
 
   useEffect(() => {
     const fetchListings = async () => {
@@ -23,12 +30,12 @@ const LocalMarketplace = () => {
         }
 
         if (data && data.length > 0) {
-          setItems(data.map((item) => ({
+          setItems(data.map((item, idx) => ({
             title: item.title || item.name,
             price: item.price ? (String(item.price).startsWith('₹') ? item.price : `₹${item.price}`) : '₹—',
             unit: item.unit ? ` ${item.unit}` : '',
             location: item.location || item.village || 'Local Village',
-            imageUrl: item.imageUrl || ''
+            imageUrl: item.imageUrl || DEFAULT_MARKET_IMAGES[idx % DEFAULT_MARKET_IMAGES.length]
           })));
         } else {
           setItems([]);
@@ -44,13 +51,13 @@ const LocalMarketplace = () => {
   }, []);
 
   const handleImgError = (e, idx) => {
-    e.target.onerror = null;
-    const backupImgs = [
-      'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=600&q=85',
-      'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=85',
-      'https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=600&q=85'
-    ];
-    e.target.src = backupImgs[idx % backupImgs.length];
+    const fallback = DEFAULT_MARKET_IMAGES[idx % DEFAULT_MARKET_IMAGES.length];
+    if (e.target.dataset.retried || e.target.src === fallback) {
+      setBrokenImages((prev) => ({ ...prev, [idx]: true }));
+      return;
+    }
+    e.target.dataset.retried = 'true';
+    e.target.src = fallback;
   };
 
   return (
@@ -102,13 +109,17 @@ const LocalMarketplace = () => {
                 to="/marketplace"
                 className="flex flex-col justify-between border border-border/70 rounded-xl overflow-hidden hover:border-orange-400 dark:hover:border-orange-700 transition-all duration-200 bg-background group shadow-xs"
               >
-                <div className="w-full aspect-[16/9] overflow-hidden bg-slate-100 dark:bg-slate-800 relative">
-                  <img 
-                    src={item.imageUrl} 
-                    alt={item.title}
-                    onError={(e) => handleImgError(e, idx)} 
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
-                  />
+                <div className="w-full aspect-[16/9] overflow-hidden bg-gradient-to-br from-orange-50 to-amber-100 dark:from-orange-950/40 dark:to-amber-900/30 relative flex items-center justify-center">
+                  {brokenImages[idx] ? (
+                    <ShoppingBag className="w-7 h-7 text-orange-500/70" />
+                  ) : (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      onError={(e) => handleImgError(e, idx)}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                  )}
                   <span className="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[8px] font-bold px-1.5 py-0.5 rounded">
                     Direct
                   </span>

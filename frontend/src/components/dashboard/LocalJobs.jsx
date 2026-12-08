@@ -109,7 +109,9 @@ const LocalJobs = () => {
               <div className="text-right shrink-0">
                 <div className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">
                   {job.salary}
-                  <span className="text-[8px] text-slate-400 font-medium">/mo</span>
+                  {!/\/|\bmo\b|month/i.test(String(job.salary || '')) && (
+                    <span className="text-[8px] text-slate-400 font-medium">/mo</span>
+                  )}
                 </div>
                 <div className="text-[8px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">
                   {job.time}
