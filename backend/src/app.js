@@ -94,7 +94,10 @@ app.use(express.urlencoded({ extended: true }));
 
 const logger = require('./utils/logger');
 
-// Basic route
+// Basic routes (root probe + health check)
+app.get('/', (req, res) => {
+  res.status(200).json({ status: 'ok', service: 'GramSathi API' });
+});
 app.get('/api/health', (req, res) => {
   res.status(200).json({ 
     status: 'OK', 
