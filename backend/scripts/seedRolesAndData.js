@@ -347,10 +347,42 @@ async function run() {
     });
   }
 
+  const ensureProviderUser = async (name, email, mobile, village = 'Andupur') => {
+    let u = await User.findOne({ email });
+    if (!u) {
+      u = new User({
+        name,
+        email,
+        mobile,
+        role: 'provider',
+        state: 'Uttar Pradesh',
+        district: 'Gonda',
+        block: 'Paraspur',
+        village,
+        wardNumber: 'Ward 2',
+        password: DEFAULT_PASS,
+        status: 'active',
+        verification: { requestedRole: 'provider', status: 'approved', verifiedAt: new Date() }
+      });
+      await u.save();
+    }
+    return u;
+  };
+
+  const jcbProvider1 = await ensureProviderUser('Suresh Yadav', 'jcb.suresh@gramsathi.in', '9839000101', 'Andupur');
+  const jcbProvider2 = await ensureProviderUser('Dinesh Kumar Mishra', 'jcb.dinesh@gramsathi.in', '9839000102', 'Paraspur');
+  const labourProvider1 = await ensureProviderUser('Ramesh Kumar', 'labour.ramesh@gramsathi.in', '9839000103', 'Andupur');
+  const labourProvider2 = await ensureProviderUser('Shankar Lal', 'labour.shankar@gramsathi.in', '9839000104', 'Paraspur');
+  const labourProvider3 = await ensureProviderUser('Babloo Nishad', 'labour.babloo@gramsathi.in', '9839000105', 'Andupur');
+  const elecProvider1 = await ensureProviderUser('Anil Kumar Verma', 'elec.anil@gramsathi.in', '9839000106', 'Andupur');
+  const elecProvider2 = await ensureProviderUser('Pradeep Shukla', 'elec.pradeep@gramsathi.in', '9839000107', 'Paraspur');
+  const plumberProvider1 = await ensureProviderUser('Santosh Kumar Tiwari', 'plumber.santosh@gramsathi.in', '9839000108', 'Andupur');
+  const plumberProvider2 = await ensureProviderUser('Mukesh Prajapati', 'plumber.mukesh@gramsathi.in', '9839000109', 'Paraspur');
+
   if ((await JCB.countDocuments()) === 0) {
     await JCB.insertMany([
       {
-        owner: provider._id,
+        owner: jcbProvider1._id,
         jcbType: 'JCB 3DX Super Backhoe Loader',
         ratePerHour: 1200,
         village: 'Andupur',
@@ -362,7 +394,7 @@ async function run() {
         isAvailable: true
       },
       {
-        owner: provider._id,
+        owner: jcbProvider2._id,
         jcbType: 'JCB 3DX EcoXcellence (Khai & Samtal)',
         ratePerHour: 1100,
         village: 'Paraspur',
@@ -374,12 +406,15 @@ async function run() {
         isAvailable: true
       }
     ]);
+  } else {
+    await JCB.updateOne({ jcbType: 'JCB 3DX Super Backhoe Loader' }, { $set: { owner: jcbProvider1._id } });
+    await JCB.updateOne({ jcbType: 'JCB 3DX EcoXcellence (Khai & Samtal)' }, { $set: { owner: jcbProvider2._id } });
   }
 
   if ((await Labour.countDocuments()) === 0) {
     await Labour.insertMany([
       {
-        user: provider._id,
+        user: labourProvider1._id,
         skillType: 'skilled',
         dailyRate: 650,
         experienceYears: 6,
@@ -392,7 +427,7 @@ async function run() {
         isAvailable: true
       },
       {
-        user: citizen._id,
+        user: labourProvider2._id,
         skillType: 'semi-skilled',
         dailyRate: 500,
         experienceYears: 4,
@@ -405,7 +440,7 @@ async function run() {
         isAvailable: true
       },
       {
-        user: provider._id,
+        user: labourProvider3._id,
         skillType: 'unskilled',
         dailyRate: 400,
         experienceYears: 3,
@@ -418,12 +453,16 @@ async function run() {
         isAvailable: true
       }
     ]);
+  } else {
+    await Labour.updateOne({ skillType: 'skilled', dailyRate: 650 }, { $set: { user: labourProvider1._id } });
+    await Labour.updateOne({ skillType: 'semi-skilled', dailyRate: 500 }, { $set: { user: labourProvider2._id } });
+    await Labour.updateOne({ skillType: 'unskilled', dailyRate: 400 }, { $set: { user: labourProvider3._id } });
   }
 
   if ((await Electrician.countDocuments()) === 0) {
     await Electrician.insertMany([
       {
-        user: provider._id,
+        user: elecProvider1._id,
         specialization: 'House Wiring, Inverter & Submersible Motor Repair',
         visitCharge: 200,
         experienceYears: 7,
@@ -436,7 +475,7 @@ async function run() {
         isAvailable: true
       },
       {
-        user: provider._id,
+        user: elecProvider2._id,
         specialization: '3-Phase Tube Well Starter & Solar Panel Setup',
         visitCharge: 250,
         experienceYears: 5,
@@ -449,12 +488,15 @@ async function run() {
         isAvailable: true
       }
     ]);
+  } else {
+    await Electrician.updateOne({ visitCharge: 200 }, { $set: { user: elecProvider1._id } });
+    await Electrician.updateOne({ visitCharge: 250 }, { $set: { user: elecProvider2._id } });
   }
 
   if ((await Plumber.countDocuments()) === 0) {
     await Plumber.insertMany([
       {
-        user: provider._id,
+        user: plumberProvider1._id,
         specialization: 'Handpump, Submersible Pipe Fitting & Overhead Tank',
         visitCharge: 180,
         experienceYears: 6,
@@ -467,7 +509,7 @@ async function run() {
         isAvailable: true
       },
       {
-        user: provider._id,
+        user: plumberProvider2._id,
         specialization: 'Bathroom Fitting, Borewell Line & Leakage Repair',
         visitCharge: 220,
         experienceYears: 4,
@@ -480,6 +522,9 @@ async function run() {
         isAvailable: true
       }
     ]);
+  } else {
+    await Plumber.updateOne({ visitCharge: 180 }, { $set: { user: plumberProvider1._id } });
+    await Plumber.updateOne({ visitCharge: 220 }, { $set: { user: plumberProvider2._id } });
   }
 
   if ((await Booking.countDocuments()) === 0) {
