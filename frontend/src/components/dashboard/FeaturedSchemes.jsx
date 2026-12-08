@@ -10,9 +10,8 @@ const FeaturedSchemes = () => {
   const isHi = i18n.language?.startsWith('hi');
   const [schemes, setSchemes] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [currentIndex, setCurrentIndex] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
-  const timerRef = useRef(null);
+  const scrollRef = useRef(null);
 
   const fetchSchemes = async (retryCount = 0) => {
     try {
@@ -47,37 +46,33 @@ const FeaturedSchemes = () => {
     fetchSchemes();
   }, []);
 
-  // Smooth Auto Slow-Motion Slider (3.8s interval)
+  // Smooth continuous vertical auto-scroll (matches DistrictNews ticker)
   useEffect(() => {
-    if (schemes.length <= 1 || isPaused) return;
+    const el = scrollRef.current;
+    if (!el || isPaused || loading || schemes.length <= 3) return;
 
-    timerRef.current = setInterval(() => {
-      setCurrentIndex((prevIndex) => (prevIndex + 1) % schemes.length);
-    }, 3800);
+    const timer = setInterval(() => {
+      if (!el) return;
+      const half = el.scrollHeight / 2;
+      if (el.scrollTop >= half) {
+        el.scrollTop = 0;
+      } else {
+        el.scrollTop += 1;
+      }
+    }, 45);
 
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [schemes.length, isPaused]);
+    return () => clearInterval(timer);
+  }, [isPaused, loading, schemes.length]);
 
   const handleNext = () => {
-    if (schemes.length === 0) return;
-    setCurrentIndex((prev) => (prev + 1) % schemes.length);
+    if (scrollRef.current) scrollRef.current.scrollBy({ top: 90, behavior: 'smooth' });
   };
 
   const handlePrev = () => {
-    if (schemes.length === 0) return;
-    setCurrentIndex((prev) => (prev - 1 + schemes.length) % schemes.length);
+    if (scrollRef.current) scrollRef.current.scrollBy({ top: -90, behavior: 'smooth' });
   };
 
-  // Get current 3 visible items for smooth slow-motion vertical/card carousel
-  const visibleSchemes = schemes.length > 0
-    ? [
-        schemes[currentIndex % schemes.length],
-        schemes[(currentIndex + 1) % schemes.length],
-        schemes[(currentIndex + 2) % schemes.length]
-      ].filter(Boolean)
-    : [];
+  const scrollingSchemes = schemes.length > 3 ? [...schemes, ...schemes] : schemes;
 
   return (
     <div
@@ -134,17 +129,22 @@ const FeaturedSchemes = () => {
 
       {/* Live Auto-Running Banner Notification */}
       {schemes.length > 0 && (
-        <div className="mb-3 px-3 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/50 dark:border-emerald-900/30 rounded-xl flex items-center justify-between text-[10px] text-emerald-800 dark:text-emerald-300 font-bold">
+        <div className="mb-2.5 px-3 py-1.5 bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/50 dark:border-emerald-900/30 rounded-xl flex items-center justify-between text-[10px] text-emerald-800 dark:text-emerald-300 font-bold">
           <span className="flex items-center gap-1.5">
             <Sparkles className="w-3 h-3 text-emerald-500 animate-spin-slow" />
-            <span>{isHi ? `लाइव सक्रिय योजनाएं (${currentIndex + 1}/${schemes.length})` : `Live Auto-Running Schemes (${currentIndex + 1}/${schemes.length})`}</span>
+            <span>{isHi ? `लाइव सक्रिय योजनाएं (${schemes.length})` : `Live Auto-Scrolling Schemes (${schemes.length})`}</span>
           </span>
           <span className="text-[9px] text-emerald-600 font-normal">{isHi ? 'रोकने के लिए माउस ले जाएं' : 'Hover to Pause'}</span>
         </div>
       )}
 
-      {/* Content area: Auto Slow-Motion Sliding Cards */}
-      <div className="flex-1 space-y-3 overflow-hidden py-1 relative">
+      {/* Content area: Smooth Auto-Scrolling Cards */}
+      <div
+        ref={scrollRef}
+        onTouchStart={() => setIsPaused(true)}
+        onTouchEnd={() => setIsPaused(false)}
+        className="flex-1 space-y-2.5 max-h-[260px] overflow-y-auto no-scrollbar py-1 relative"
+      >
         {loading ? (
           <div className="space-y-3 py-2">
             {[...Array(3)].map((_, i) => (
@@ -173,16 +173,11 @@ const FeaturedSchemes = () => {
             </button>
           </div>
         ) : (
-          visibleSchemes.map((scheme, idx) => {
-            const isFeaturedTop = idx === 0;
+          scrollingSchemes.map((scheme, idx) => {
             return (
               <div
-                key={`${scheme._id || idx}-${currentIndex}-${idx}`}
-                className={`p-3 rounded-2xl border transition-all duration-500 flex justify-between items-center gap-3 animate-in fade-in slide-in-from-right-4 ${
-                  isFeaturedTop
-                    ? 'bg-gradient-to-r from-emerald-50/80 to-teal-50/60 dark:from-emerald-950/30 dark:to-teal-950/20 border-emerald-300/70 dark:border-emerald-800/60 shadow-sm'
-                    : 'bg-white dark:bg-slate-900/50 border-slate-200/60 dark:border-slate-800/60 hover:border-emerald-300'
-                }`}
+                key={`${scheme._id || 'scheme'}-${idx}`}
+                className="p-3 rounded-2xl border transition-colors flex justify-between items-center gap-3 bg-white dark:bg-slate-900/50 border-slate-200/60 dark:border-slate-800/60 hover:border-emerald-300"
               >
                 <div className="flex gap-3 items-center min-w-0 flex-1">
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/10 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-500/20">
@@ -228,23 +223,11 @@ const FeaturedSchemes = () => {
         )}
       </div>
       
-      {/* Footer Carousel Dots & Link */}
+      {/* Footer */}
       <footer className="pt-2.5 border-t border-border/40 mt-auto flex items-center justify-between text-xs">
-        {/* Pagination Dots */}
-        <div className="flex items-center gap-1">
-          {schemes.slice(0, 6).map((_, dotIdx) => (
-            <button
-              key={dotIdx}
-              onClick={() => setCurrentIndex(dotIdx)}
-              className={`h-1.5 rounded-full transition-all duration-300 cursor-pointer ${
-                currentIndex % Math.min(schemes.length, 6) === dotIdx
-                  ? 'w-5 bg-emerald-500'
-                  : 'w-1.5 bg-slate-200 dark:bg-slate-800'
-              }`}
-              title={`Go to scheme ${dotIdx + 1}`}
-            />
-          ))}
-        </div>
+        <span className="text-[10px] text-muted-foreground font-medium">
+          {isHi ? `${schemes.length} सरकारी योजनाएं` : `${schemes.length} Govt Schemes`}
+        </span>
 
         <Link to="/schemes" className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
           {t('dashboard.seeMore')} →
