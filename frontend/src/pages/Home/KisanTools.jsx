@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Calculator, Wallet, Sprout, Plus, Trash2, TrendingUp,
-  TrendingDown, Scale, IndianRupee, CheckCircle2, Info, FlaskConical
+  TrendingDown, Scale, IndianRupee, CheckCircle2, Info, FlaskConical,
+  Pencil, Download, Printer, Share2, Save, History, X
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { useSelector } from 'react-redux';
@@ -44,14 +45,19 @@ const UNIT_TO_ACRE = {
   hectare: 2.471,
 };
 
-// Approx subsidized govt MRP (₹ per kg)
-const FERT_PRICE = {
-  ureaPerKg: 266.5 / 45, // ₹266.50 per 45kg bag
-  dapPerKg: 1350 / 50,   // ₹1,350 per 50kg bag
-  mopPerKg: 1650 / 50,   // ₹1,650 per 50kg bag
+// Fallback subsidized govt MRP (₹ per kg) — overridden by live /api/khata/fertilizer-rates
+const DEFAULT_FERT_PRICE = {
+  ureaBagPrice: 266.5,
+  dapBagPrice: 1350,
+  mopBagPrice: 1650,
+  ureaPerKg: +(266.5 / 45).toFixed(2),
+  dapPerKg: +(1350 / 50).toFixed(2),
+  mopPerKg: +(1650 / 50).toFixed(2),
+  source: 'Govt Subsidized MRP'
 };
 
 const KHATA_STORAGE_KEY = 'gramsathi_kisan_khata_v1';
+const SOIL_STORAGE_KEY = 'gramsathi_soil_reports_v1';
 
 const CROP_TIPS_HI = {
   wheat: 'बुवाई के समय डीएपी + पोटाश + 1/3 यूरिया डालें; शेष यूरिया पहली व दूसरी सिंचाई के बाद 2 बार में दें।',
@@ -118,8 +124,10 @@ const KisanTools = () => {
   const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
   const [entryNote, setEntryNote] = useState('');
   const [filterType, setFilterType] = useState('all');
+  const [editingId, setEditingId] = useState(null);
 
   const [liveCrops, setLiveCrops] = useState([]);
+  const [fertRates, setFertRates] = useState(DEFAULT_FERT_PRICE);
 
   useEffect(() => {
     document.title = isHi
@@ -128,6 +136,11 @@ const KisanTools = () => {
     api.get('/ai/crops')
       .then((res) => {
         if (Array.isArray(res.data?.crops)) setLiveCrops(res.data.crops);
+      })
+      .catch(() => { });
+    api.get('/khata/fertilizer-rates')
+      .then((res) => {
+        if (res.data?.data) setFertRates((prev) => ({ ...prev, ...res.data.data }));
       })
       .catch(() => { });
   }, [isHi]);
@@ -239,10 +252,39 @@ const KisanTools = () => {
   const acres = numericArea * UNIT_TO_ACRE[unit];
 
   // Soil Health Card (मिट्टी जांच) state
+  const [fieldName, setFieldName] = useState(isHi ? 'मुख्य खेत (Khet #1)' : 'Main Field (Khet #1)');
+  const [soilDate, setSoilDate] = useState(new Date().toISOString().split('T')[0]);
   const [soilPh, setSoilPh] = useState('7.2');
   const [soilN, setSoilN] = useState('low');     // 'low' | 'medium' | 'high'
   const [soilP, setSoilP] = useState('medium');
   const [soilK, setSoilK] = useState('medium');
+  const [savingReport, setSavingReport] = useState(false);
+  const [soilReports, setSoilReports] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SOIL_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    api.get('/khata/soil-reports')
+      .then((res) => {
+        const list = res.data?.data || [];
+        if (list.length > 0) {
+          setSoilReports(list.map((r) => ({ ...r, id: r._id, synced: true })));
+        }
+      })
+      .catch(() => { });
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SOIL_STORAGE_KEY, JSON.stringify(soilReports));
+    } catch { }
+  }, [soilReports]);
 
   const soilPlan = useMemo(() => {
     const mult = { low: 1.25, medium: 1.0, high: 0.7 };
@@ -250,6 +292,11 @@ const KisanTools = () => {
     const ureaKg = +(crop.ureaKg * acres * mult[soilN]).toFixed(1);
     const dapKg = +(crop.dapKg * acres * mult[soilP]).toFixed(1);
     const mopKg = +(crop.mopKg * acres * mult[soilK]).toFixed(1);
+    const fertCost = Math.round(
+      ureaKg * fertRates.ureaPerKg +
+      dapKg * fertRates.dapPerKg +
+      mopKg * fertRates.mopPerKg
+    );
 
     let phAdvice = isHi
       ? 'मिट्टी का pH संतुलित (उत्तम) है।'
@@ -268,8 +315,8 @@ const KisanTools = () => {
       amendment = `${(200 * acres).toFixed(0)} kg ${isHi ? 'जिप्सम (Gypsum)' : 'Gypsum'}`;
     }
 
-    return { ureaKg, dapKg, mopKg, phAdvice, amendment, fymTon: +(2.5 * acres).toFixed(1) };
-  }, [crop, acres, soilPh, soilN, soilP, soilK, isHi]);
+    return { ureaKg, dapKg, mopKg, fertCost, phAdvice, amendment, fymTon: +(2.5 * acres).toFixed(1) };
+  }, [crop, acres, soilPh, soilN, soilP, soilK, fertRates, isHi]);
 
   const calc = useMemo(() => {
     const seedKg = +(crop.seedKg * acres).toFixed(1);
@@ -277,9 +324,9 @@ const KisanTools = () => {
     const dapKg = +(crop.dapKg * acres).toFixed(1);
     const mopKg = +(crop.mopKg * acres).toFixed(1);
     const fertCost = Math.round(
-      ureaKg * FERT_PRICE.ureaPerKg +
-      dapKg * FERT_PRICE.dapPerKg +
-      mopKg * FERT_PRICE.mopPerKg
+      ureaKg * fertRates.ureaPerKg +
+      dapKg * fertRates.dapPerKg +
+      mopKg * fertRates.mopPerKg
     );
     return {
       seedKg,
@@ -291,7 +338,14 @@ const KisanTools = () => {
       mopBags: +(mopKg / 50).toFixed(1),
       fertCost,
     };
-  }, [crop, acres]);
+  }, [crop, acres, fertRates]);
+
+  const resetEntryForm = () => {
+    setEditingId(null);
+    setEntryAmount('');
+    setEntryNote('');
+    setEntryDate(new Date().toISOString().split('T')[0]);
+  };
 
   const handleAddEntry = async (e) => {
     e.preventDefault();
@@ -310,13 +364,30 @@ const KisanTools = () => {
       note: entryNote.trim(),
     };
 
+    if (editingId) {
+      const target = entries.find((item) => item.id === editingId);
+      if (isAuthenticated && target?.synced) {
+        try {
+          const res = await api.put(`/khata/${editingId}`, payload);
+          const updated = res.data?.data;
+          setEntries((prev) => prev.map((item) => (item.id === editingId ? { ...payload, id: updated._id, synced: true } : item)));
+          resetEntryForm();
+          toast.success(isHi ? 'खाता प्रविष्टि अपडेट हो गई' : 'Khata entry updated');
+          return;
+        } catch { }
+      }
+      setEntries((prev) => prev.map((item) => (item.id === editingId ? { ...item, ...payload } : item)));
+      resetEntryForm();
+      toast.success(isHi ? 'खाता प्रविष्टि अपडेट हो गई' : 'Khata entry updated');
+      return;
+    }
+
     if (isAuthenticated) {
       try {
         const res = await api.post('/khata', payload);
         const saved = res.data?.data;
         setEntries((prev) => [{ ...payload, id: saved._id, synced: true }, ...prev]);
-        setEntryAmount('');
-        setEntryNote('');
+        resetEntryForm();
         toast.success(
           entryType === 'income'
             ? (isHi ? 'आमदनी खाते में सिंक हो गई' : 'Aamdani synced to Khata')
@@ -327,13 +398,117 @@ const KisanTools = () => {
     }
 
     setEntries((prev) => [{ ...payload, id: Date.now(), synced: false }, ...prev]);
-    setEntryAmount('');
-    setEntryNote('');
+    resetEntryForm();
     toast.success(
       entryType === 'income'
         ? (isHi ? 'आमदनी खाते में सहेजी गई' : 'Aamdani saved to Khata')
         : (isHi ? 'खर्च खाते में सहेजा गया' : 'Kharch saved to Khata')
     );
+  };
+
+  const handleStartEditEntry = (item) => {
+    setEditingId(item.id);
+    setEntryType(item.type);
+    setEntryCategory(item.category);
+    setEntryCrop(item.crop);
+    setEntryAmount(String(item.amount));
+    setEntryDate(item.date);
+    setEntryNote(item.note || '');
+  };
+
+  const handleAddCostToKhata = async (amount, noteText, cropLabel) => {
+    if (!(amount > 0)) {
+      toast.error(isHi ? 'कृपया पहले सही क्षेत्रफल चुनें' : 'Please enter a valid area first');
+      return;
+    }
+    const payload = {
+      type: 'expense',
+      category: 'Khad / Fertilizer',
+      crop: cropLabel || crop.name,
+      amount: Math.round(amount),
+      date: new Date().toISOString().split('T')[0],
+      note: noteText,
+    };
+
+    if (isAuthenticated) {
+      try {
+        const res = await api.post('/khata', payload);
+        const saved = res.data?.data;
+        setEntries((prev) => [{ ...payload, id: saved._id, synced: true }, ...prev]);
+        toast.success(isHi ? `₹${payload.amount} किसान खाते में जुड़ गया!` : `₹${payload.amount} added to Kisan Khata!`);
+        return;
+      } catch { }
+    }
+    setEntries((prev) => [{ ...payload, id: Date.now(), synced: false }, ...prev]);
+    toast.success(isHi ? `₹${payload.amount} किसान खाते में सहेजा गया!` : `₹${payload.amount} saved to Kisan Khata!`);
+  };
+
+  const handleSaveSoilReport = async () => {
+    if (!fieldName.trim()) {
+      toast.error(isHi ? 'कृपया खेत का नाम दर्ज करें' : 'Please enter a field name');
+      return;
+    }
+    const payload = {
+      fieldName: fieldName.trim(),
+      date: soilDate,
+      cropId: crop.id,
+      cropName: crop.name,
+      area: numericArea,
+      unit,
+      acres: +acres.toFixed(2),
+      soilPh: parseFloat(soilPh) || 7.0,
+      soilN,
+      soilP,
+      soilK,
+      ureaKg: soilPlan.ureaKg,
+      dapKg: soilPlan.dapKg,
+      mopKg: soilPlan.mopKg,
+      fymTon: soilPlan.fymTon,
+      estimatedCost: soilPlan.fertCost,
+      amendment: soilPlan.amendment,
+      phAdvice: soilPlan.phAdvice,
+    };
+    setSavingReport(true);
+    try {
+      if (isAuthenticated) {
+        const res = await api.post('/khata/soil-reports', payload);
+        const saved = res.data?.data;
+        setSoilReports((prev) => [{ ...saved, id: saved._id, synced: true }, ...prev]);
+        toast.success(isHi ? 'मिट्टी जांच रिपोर्ट खाते में सेव हो गई!' : 'Soil Health report saved to your account!');
+      } else {
+        setSoilReports((prev) => [{ ...payload, id: Date.now(), synced: false }, ...prev]);
+        toast.success(isHi ? 'रिपोर्ट डिवाइस पर सेव हो गई (लॉगिन पर सिंक होगी)' : 'Report saved locally (login to sync)');
+      }
+    } catch {
+      setSoilReports((prev) => [{ ...payload, id: Date.now(), synced: false }, ...prev]);
+      toast.success(isHi ? 'रिपोर्ट ऑफ़लाइन सेव हो गई' : 'Report saved offline');
+    } finally {
+      setSavingReport(false);
+    }
+  };
+
+  const handleLoadSoilReport = (r) => {
+    if (r.fieldName) setFieldName(r.fieldName);
+    if (r.date) setSoilDate(r.date);
+    if (r.cropId) setSelectedCropId(r.cropId);
+    if (r.area) setArea(String(r.area));
+    if (r.unit) setUnit(r.unit);
+    if (r.soilPh !== undefined) setSoilPh(String(r.soilPh));
+    if (r.soilN) setSoilN(r.soilN);
+    if (r.soilP) setSoilP(r.soilP);
+    if (r.soilK) setSoilK(r.soilK);
+    toast.success(isHi ? `"${r.fieldName}" रिपोर्ट लोड हो गई` : `Loaded "${r.fieldName}" report`);
+  };
+
+  const handleDeleteSoilReport = async (id) => {
+    const target = soilReports.find((r) => (r.id || r._id) === id);
+    setSoilReports((prev) => prev.filter((r) => (r.id || r._id) !== id));
+    if (isAuthenticated && target?.synced) {
+      try {
+        await api.delete(`/khata/soil-reports/${id}`);
+      } catch { }
+    }
+    toast.success(isHi ? 'मिट्टी रिपोर्ट हटाई गई' : 'Soil report deleted');
   };
 
   const handleDeleteEntry = async (id) => {
@@ -357,6 +532,95 @@ const KisanTools = () => {
     if (filterType === 'all') return entries;
     return entries.filter((e) => e.type === filterType);
   }, [entries, filterType]);
+
+  const handleExportKhataCSV = () => {
+    if (filteredEntries.length === 0) {
+      toast.error(isHi ? 'निर्यात करने के लिए कोई प्रविष्टि नहीं है' : 'No entries to export');
+      return;
+    }
+    const headers = ['Date', 'Type', 'Category', 'Crop', 'Amount (INR)', 'Note'];
+    const rows = filteredEntries.map((item) => [
+      item.date,
+      item.type,
+      `"${String(item.category || '').replace(/"/g, '""')}"`,
+      `"${String(item.crop || '').replace(/"/g, '""')}"`,
+      item.amount,
+      `"${String(item.note || '').replace(/"/g, '""')}"`
+    ].join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kisan-khata-${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success(isHi ? 'CSV (Excel) डाउनलोड हो गया' : 'CSV exported successfully');
+  };
+
+  const handlePrintKhataPDF = () => {
+    if (filteredEntries.length === 0) {
+      toast.error(isHi ? 'प्रिंट करने के लिए कोई प्रविष्टि नहीं है' : 'No entries to print');
+      return;
+    }
+    const win = window.open('', '_blank', 'width=850,height=650');
+    if (!win) return;
+    const rowsHtml = filteredEntries.map((item) => `
+      <tr>
+        <td>${item.date}</td>
+        <td>${item.type === 'income' ? 'Income (+)' : 'Expense (-)'}</td>
+        <td>${item.category}</td>
+        <td>${item.crop}</td>
+        <td>${item.note || '—'}</td>
+        <td style="text-align:right;font-weight:bold;color:${item.type === 'income' ? '#059669' : '#dc2626'}">
+          ${item.type === 'income' ? '+' : '-'}₹${Number(item.amount).toLocaleString('en-IN')}
+        </td>
+      </tr>
+    `).join('');
+    win.document.write(`
+      <html>
+        <head>
+          <title>Kisan Khata Report — GramSathi</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 24px; color: #0f172a; }
+            h1 { font-size: 20px; margin-bottom: 4px; color: #059669; }
+            .meta { font-size: 12px; color: #64748b; margin-bottom: 16px; }
+            .summary { display: flex; gap: 16px; margin-bottom: 18px; }
+            .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; min-width: 140px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #e2e8f0; padding: 8px; text-align: left; }
+            th { background: #f1f5f9; }
+          </style>
+        </head>
+        <body>
+          <h1>GramSathi — Kisan Khata Report</h1>
+          <div class="meta">Generated on: ${new Date().toLocaleDateString('en-IN')}</div>
+          <div class="summary">
+            <div class="card"><div>Total Kharch</div><strong>₹${khataSummary.expense.toLocaleString('en-IN')}</strong></div>
+            <div class="card"><div>Total Aamdani</div><strong>₹${khataSummary.income.toLocaleString('en-IN')}</strong></div>
+            <div class="card"><div>Net Balance</div><strong>${khataSummary.net >= 0 ? '+' : ''}₹${khataSummary.net.toLocaleString('en-IN')}</strong></div>
+          </div>
+          <table>
+            <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Crop</th><th>Note</th><th style="text-align:right">Amount</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+          <script>window.onload = function() { window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  const handleShareKhataWhatsApp = () => {
+    const text = [
+      `🌾 *GramSathi Kisan Khata Summary*`,
+      `• Total Kharch: ₹${khataSummary.expense.toLocaleString('en-IN')}`,
+      `• Total Aamdani: ₹${khataSummary.income.toLocaleString('en-IN')}`,
+      `• Net Balance: ${khataSummary.net >= 0 ? '+' : ''}₹${khataSummary.net.toLocaleString('en-IN')}`,
+      `• Entries: ${filteredEntries.length}`
+    ].join('\n');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
 
   return (
     <div className="space-y-3">
@@ -477,13 +741,32 @@ const KisanTools = () => {
 
           {/* Results Panel */}
           <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between border-b border-border/60 pb-2">
-              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
-                {isHi ? `2. ${crop.name} के लिए अनुशंसित मात्रा` : `2. Recommended Dose for ${crop.name}`}
-              </h2>
-              <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">
-                {isHi ? 'अनुमानित खाद खर्च:' : 'Est. Khad Cost:'} ₹{calc.fertCost.toLocaleString('en-IN')}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+              <div>
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+                  {isHi ? `2. ${crop.name} के लिए अनुशंसित मात्रा` : `2. Recommended Dose for ${crop.name}`}
+                </h2>
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  {isHi ? 'लाइव MRP:' : 'Live MRP:'} Urea ₹{fertRates.ureaBagPrice}/45kg · DAP ₹{fertRates.dapBagPrice}/50kg · MOP ₹{fertRates.mopBagPrice}/50kg
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400">
+                  {isHi ? 'अनुमानित खाद खर्च:' : 'Est. Khad Cost:'} ₹{calc.fertCost.toLocaleString('en-IN')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostToKhata(
+                    calc.fertCost,
+                    `${crop.name} (${acres.toFixed(2)} ac): Urea ${calc.ureaKg}kg, DAP ${calc.dapKg}kg, MOP ${calc.mopKg}kg`,
+                    crop.name
+                  )}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  {isHi ? 'खाते में जोड़ें' : 'Add to Khata'}
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -566,11 +849,22 @@ const KisanTools = () => {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            {/* Add Entry Form */}
+            {/* Add / Edit Entry Form */}
             <form onSubmit={handleAddEntry} className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-2.5">
-              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
-                {isHi ? 'खाता एंट्री जोड़ें' : 'Add Khata Entry'}
-              </h2>
+              <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+                  {editingId ? (isHi ? 'खाता प्रविष्टि संपादित करें' : 'Edit Khata Entry') : (isHi ? 'खाता एंट्री जोड़ें' : 'Add Khata Entry')}
+                </h2>
+                {editingId && (
+                  <button
+                    type="button"
+                    onClick={resetEntryForm}
+                    className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    <X className="w-3 h-3" /> {isHi ? 'रद्द करें' : 'Cancel'}
+                  </button>
+                )}
+              </div>
 
               <div className="grid grid-cols-2 gap-1.5 p-1 bg-secondary rounded-xl">
                 <button
@@ -673,34 +967,61 @@ const KisanTools = () => {
                 type="submit"
                 className="w-full py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" /> {isHi ? 'खाते में सहेजें' : 'Save to Khata'}
+                {editingId ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                {editingId ? (isHi ? 'अपडेट सहेजें' : 'Update Entry') : (isHi ? 'खाते में सहेजें' : 'Save to Khata')}
               </button>
             </form>
 
             {/* Ledger List */}
             <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-4 shadow-xs flex flex-col">
-              <div className="flex items-center justify-between border-b border-border/60 pb-2 mb-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2 mb-2.5">
                 <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
                   {isHi ? `खाता इतिहास (${filteredEntries.length})` : `Khata History (${filteredEntries.length})`}
                 </h2>
-                <div className="flex items-center gap-1">
-                  {[
-                    { value: 'all', labelEn: 'All', labelHi: 'सभी' },
-                    { value: 'expense', labelEn: 'Expense', labelHi: 'खर्च' },
-                    { value: 'income', labelEn: 'Income', labelHi: 'आमदनी' },
-                  ].map((f) => (
-                    <button
-                      key={f.value}
-                      type="button"
-                      onClick={() => setFilterType(f.value)}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer transition-colors ${filterType === f.value
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-secondary text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                      {isHi ? f.labelHi : f.labelEn}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex items-center gap-1">
+                    {[
+                      { value: 'all', labelEn: 'All', labelHi: 'सभी' },
+                      { value: 'expense', labelEn: 'Expense', labelHi: 'खर्च' },
+                      { value: 'income', labelEn: 'Income', labelHi: 'आमदनी' },
+                    ].map((f) => (
+                      <button
+                        key={f.value}
+                        type="button"
+                        onClick={() => setFilterType(f.value)}
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase cursor-pointer transition-colors ${filterType === f.value
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-secondary text-muted-foreground hover:text-foreground'
+                          }`}
+                      >
+                        {isHi ? f.labelHi : f.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleExportKhataCSV}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-secondary hover:bg-accent text-foreground text-[10px] font-bold cursor-pointer border border-border"
+                    title="Export CSV / Excel"
+                  >
+                    <Download className="w-3 h-3 text-emerald-600" /> CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePrintKhataPDF}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-secondary hover:bg-accent text-foreground text-[10px] font-bold cursor-pointer border border-border"
+                    title="Print / Save PDF"
+                  >
+                    <Printer className="w-3 h-3 text-sky-600" /> PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareKhataWhatsApp}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-[10px] font-bold cursor-pointer border border-emerald-500/20"
+                    title="Share on WhatsApp"
+                  >
+                    <Share2 className="w-3 h-3" /> WhatsApp
+                  </button>
                 </div>
               </div>
 
@@ -734,10 +1055,18 @@ const KisanTools = () => {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <span className={`text-xs font-black ${item.type === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
                             {item.type === 'income' ? '+' : '-'}₹{item.amount.toLocaleString('en-IN')}
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditEntry(item)}
+                            className="p-1 text-muted-foreground hover:text-sky-600 rounded-lg hover:bg-sky-500/10 transition-colors cursor-pointer"
+                            title={isHi ? 'प्रविष्टि संपादित करें' : 'Edit entry'}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDeleteEntry(item.id)}
@@ -758,11 +1087,38 @@ const KisanTools = () => {
       )}
       {/* TAB 3: SOIL HEALTH CARD ADVISOR */}
       {activeTab === 'soil' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <div className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
-              {isHi ? '1. मिट्टी जांच रिपोर्ट भरें' : '1. Enter Soil Health Card Values'}
-            </h2>
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <div className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+                {isHi ? '1. मिट्टी जांच रिपोर्ट भरें' : '1. Enter Soil Health Card Values'}
+              </h2>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-foreground mb-1">
+                    {isHi ? 'खेत का नाम' : 'Field Name'}
+                  </label>
+                  <input
+                    type="text"
+                    value={fieldName}
+                    onChange={(e) => setFieldName(e.target.value)}
+                    placeholder={isHi ? 'जैसे: पूर्व वाला खेत' : 'e.g. East Plot'}
+                    className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs font-semibold text-foreground"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-foreground mb-1">
+                    {isHi ? 'जांच तारीख' : 'Test Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={soilDate}
+                    onChange={(e) => setSoilDate(e.target.value)}
+                    className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground"
+                  />
+                </div>
+              </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-foreground mb-1">
@@ -837,17 +1193,42 @@ const KisanTools = () => {
                 </div>
               </div>
             ))}
-          </div>
-
-          <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-4 shadow-xs space-y-3">
-            <div className="flex items-center justify-between border-b border-border/60 pb-2">
-              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
-                {isHi ? '2. मिट्टी के अनुसार सटीक खाद सलाह' : '2. Custom Soil-Adjusted Fertilizer Plan'}
-              </h2>
-              <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                {acres.toFixed(2)} {isHi ? 'एकड़' : 'acres'}
-              </span>
+              <button
+                type="button"
+                onClick={handleSaveSoilReport}
+                disabled={savingReport}
+                className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingReport
+                  ? (isHi ? 'सेव हो रहा है...' : 'Saving...')
+                  : (isHi ? 'रिपोर्ट खाते में सेव करें' : 'Save Soil Report')}
+              </button>
             </div>
+
+            <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-4 shadow-xs space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-2">
+                <div>
+                  <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+                    {isHi ? '2. मिट्टी के अनुसार सटीक खाद सलाह' : '2. Custom Soil-Adjusted Fertilizer Plan'}
+                  </h2>
+                  <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                    {acres.toFixed(2)} {isHi ? 'एकड़' : 'acres'} · {isHi ? 'अनुमानित खर्च:' : 'Est. Cost:'} ₹{soilPlan.fertCost.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleAddCostToKhata(
+                    soilPlan.fertCost,
+                    `Soil Plan (${fieldName} - ${crop.name}): Urea ${soilPlan.ureaKg}kg, DAP ${soilPlan.dapKg}kg, MOP ${soilPlan.mopKg}kg`,
+                    crop.name
+                  )}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  {isHi ? 'खर्च खाते में जोड़ें' : 'Add Cost to Khata'}
+                </button>
+              </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20">
@@ -868,13 +1249,71 @@ const KisanTools = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-secondary/60 border border-border text-xs space-y-1">
-              <p className="font-bold text-foreground flex items-center gap-1.5">
-                <FlaskConical className="w-4 h-4 text-emerald-600 shrink-0" />
-                {isHi ? 'pH सुधार सलाह:' : 'Soil pH Recommendation:'} <span className="font-semibold text-emerald-700 dark:text-emerald-400">{soilPlan.amendment}</span>
-              </p>
-              <p className="text-muted-foreground">{soilPlan.phAdvice}</p>
+              <div className="p-3 rounded-xl bg-secondary/60 border border-border text-xs space-y-1">
+                <p className="font-bold text-foreground flex items-center gap-1.5">
+                  <FlaskConical className="w-4 h-4 text-emerald-600 shrink-0" />
+                  {isHi ? 'pH सुधार सलाह:' : 'Soil pH Recommendation:'} <span className="font-semibold text-emerald-700 dark:text-emerald-400">{soilPlan.amendment}</span>
+                </p>
+                <p className="text-muted-foreground">{soilPlan.phAdvice}</p>
+              </div>
             </div>
+          </div>
+
+          {/* Saved Soil Health Reports History */}
+          <div className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between border-b border-border/60 pb-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground flex items-center gap-1.5">
+                <History className="w-4 h-4 text-emerald-600" />
+                {isHi ? `सेव की गई मिट्टी जांच रिपोर्ट (${soilReports.length})` : `Saved Soil Health Reports (${soilReports.length})`}
+              </h2>
+            </div>
+
+            {soilReports.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-3 text-center">
+                {isHi
+                  ? 'अभी कोई मिट्टी जांच रिपोर्ट सेव नहीं है। ऊपर फॉर्म भरकर "रिपोर्ट खाते में सेव करें" दबाएं।'
+                  : 'No saved soil reports yet. Fill the form above and click "Save Soil Report".'}
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {soilReports.map((r) => {
+                  const rid = r.id || r._id;
+                  return (
+                    <div key={rid} className="p-3 rounded-xl bg-secondary/30 border border-border/70 flex flex-col justify-between gap-2">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-foreground truncate">{r.fieldName}</span>
+                          <span className="text-[10px] font-semibold text-muted-foreground shrink-0">{r.date}</span>
+                        </div>
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5 truncate">
+                          {r.cropName} · {r.acres} {isHi ? 'एकड़' : 'ac'} · pH {r.soilPh}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          N:{r.soilN?.toUpperCase()} · P:{r.soilP?.toUpperCase()} · K:{r.soilK?.toUpperCase()} | Urea {r.ureaKg}kg · DAP {r.dapKg}kg · MOP {r.mopKg}kg
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-border/50">
+                        <button
+                          type="button"
+                          onClick={() => handleLoadSoilReport(r)}
+                          className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer"
+                        >
+                          {isHi ? 'लोड करें' : 'Load Report'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSoilReport(rid)}
+                          className="p-1 text-muted-foreground hover:text-rose-600 rounded-lg hover:bg-rose-500/10 cursor-pointer"
+                          title={isHi ? 'रिपोर्ट हटाएं' : 'Delete report'}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
