@@ -155,9 +155,9 @@ const NearbyServices = () => {
         </button>
       </header>
 
-      <div className="flex-1 flex flex-col lg:flex-row gap-3 lg:h-[calc(100vh-10.5rem)] lg:overflow-hidden">
+      <div className="flex flex-col lg:flex-row gap-3 items-stretch">
           {/* Sidebar List */}
-          <div className="w-full lg:w-1/3 flex flex-col gap-2.5 lg:h-full lg:min-h-0">
+          <div className="w-full lg:w-1/3 flex flex-col gap-2.5 lg:h-[calc(100vh-12rem)]">
             {/* Filters */}
             <div className="flex flex-wrap gap-1.5">
               {filters.map(f => (
@@ -226,7 +226,7 @@ const NearbyServices = () => {
           </div>
 
           {/* Map View */}
-          <div className="w-full lg:w-2/3 h-[380px] lg:h-full relative rounded-2xl overflow-hidden border border-border shadow-sm">
+          <div className="w-full lg:w-2/3 h-[360px] lg:h-[calc(100vh-12rem)] relative rounded-2xl overflow-hidden border border-border shadow-sm">
             {location ? (
               <MapViewer
                 center={location}
