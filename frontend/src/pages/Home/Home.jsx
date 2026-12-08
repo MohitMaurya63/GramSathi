@@ -537,8 +537,17 @@ const Home = () => {
               {panchayatSnapshot.officials.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई अधिकारी सूचीबद्ध नहीं' : 'No officials listed yet'}</p>
               ) : panchayatSnapshot.officials.map((o) => (
-                <div key={o._id} className="text-[11px] font-semibold text-foreground flex items-center justify-between gap-1">
-                  <span className="truncate">{o.name}</span>
+                <div key={o._id} className="text-[11px] font-semibold text-foreground flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {o.profileImage ? (
+                      <img src={o.profileImage} alt={o.name} className="w-5 h-5 rounded-full object-cover border border-border shrink-0" />
+                    ) : (
+                      <span className="w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black flex items-center justify-center shrink-0">
+                        {(o.name || 'A').charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="truncate">{o.name}</span>
+                  </div>
                   <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 uppercase shrink-0">
                     {o.role?.replace('_', ' ')}
                   </span>
@@ -555,8 +564,11 @@ const Home = () => {
               {panchayatSnapshot.notices.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई नई सूचना नहीं' : 'No recent notices'}</p>
               ) : panchayatSnapshot.notices.map((n) => (
-                <Link key={n._id} to="/panchayat" className="block text-[11px] font-semibold text-foreground hover:text-emerald-600 truncate">
-                  • {n.title}
+                <Link key={n._id} to="/panchayat" className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground hover:text-emerald-600">
+                  {n.imageUrl && (
+                    <img src={n.imageUrl} alt={n.title} className="w-6 h-6 rounded object-cover border border-border shrink-0" />
+                  )}
+                  <span className="truncate">{n.imageUrl ? n.title : `• ${n.title}`}</span>
                 </Link>
               ))}
             </div>
@@ -570,13 +582,18 @@ const Home = () => {
               {panchayatSnapshot.works.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई कार्य दर्ज नहीं' : 'No works logged yet'}</p>
               ) : panchayatSnapshot.works.map((w) => (
-                <div key={w._id} className="space-y-0.5">
-                  <div className="text-[11px] font-semibold text-foreground flex justify-between gap-2">
-                    <span className="truncate">{w.title}</span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{w.progress || 0}%</span>
-                  </div>
-                  <div className="w-full h-1 bg-border rounded-full overflow-hidden">
-                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                <div key={w._id} className="flex items-center gap-2">
+                  {w.imageUrl && (
+                    <img src={w.imageUrl} alt={w.title} className="w-7 h-7 rounded-lg object-cover border border-border shrink-0" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="text-[11px] font-semibold text-foreground flex justify-between gap-2">
+                      <span className="truncate">{w.title}</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{w.progress || 0}%</span>
+                    </div>
+                    <div className="w-full h-1 bg-border rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                    </div>
                   </div>
                 </div>
               ))}
