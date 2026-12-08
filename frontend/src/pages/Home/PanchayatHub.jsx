@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Camera, MapPin, Navigation,
   CheckCircle2, Clock, AlertCircle, Search, ExternalLink, Megaphone, ShieldCheck,
-  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair
+  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -48,6 +48,7 @@ const PanchayatHub = () => {
   const [listening, setListening] = useState(false);
 
   const [locModalOpen, setLocModalOpen] = useState(false);
+  const [complaintModalOpen, setComplaintModalOpen] = useState(false);
   const [tempLoc, setTempLoc] = useState({ state: '', district: '', block: '', village: '' });
 
   const [complaints, setComplaints] = useState(() => {
@@ -334,6 +335,7 @@ const PanchayatHub = () => {
     setDescription('');
     setPhoto('');
     setGps(null);
+    setComplaintModalOpen(false);
   };
 
   const handleShareComplaint = (c) => {
@@ -448,129 +450,9 @@ const PanchayatHub = () => {
 
       {/* TAB 1: COMPLAINT TRACKER */}
       {activeTab === 'complaints' && (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-2.5">
-          {/* Submit Complaint Form */}
-          <form onSubmit={handleSubmitComplaint} className="lg:col-span-2 bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
-              {isHi ? 'नई ग्राम शिकायत दर्ज करें' : 'File New Gram Complaint'}
-            </h2>
-
-            <div>
-              <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समस्या की श्रेणी' : 'Issue Category'}</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs font-semibold text-foreground focus:outline-none"
-              >
-                {issueCategories.length === 0 ? (
-                  <option value="">{isHi ? 'लोड हो रहा है...' : 'Loading categories...'}</option>
-                ) : (
-                  issueCategories.map((c) => (
-                    <option key={c.id || c.label} value={c.label}>{c.label}</option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div className="col-span-2">
-                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'ग्राम पंचायत / गाँव' : 'Gram Panchayat / Village'}</label>
-                <input
-                  type="text"
-                  placeholder={isHi ? 'जैसे: Andupur' : 'e.g. Andupur'}
-                  value={village}
-                  onChange={(e) => setVillage(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'वार्ड' : 'Ward'}</label>
-                <select
-                  value={wardNumber}
-                  onChange={(e) => setWardNumber(e.target.value)}
-                  className="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-none"
-                >
-                  {wardsList.length === 0 ? (
-                    <option value={wardNumber}>{wardNumber || 'Ward 1'}</option>
-                  ) : (
-                    wardsList.map((w) => <option key={w} value={w}>{w}</option>)
-                  )}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[10px] font-bold text-muted-foreground">{isHi ? 'समस्या का पूरा विवरण' : 'Problem Details'}</label>
-                <button
-                  type="button"
-                  onClick={startHindiVoice}
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                    listening
-                      ? 'bg-rose-600 text-white animate-pulse'
-                      : 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                  }`}
-                >
-                  {listening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
-                  {listening ? (isHi ? 'सुन रहे हैं...' : 'Listening...') : (isHi ? 'हिन्दी में बोलें' : 'Speak Hindi')}
-                </button>
-              </div>
-              <textarea
-                rows={3}
-                placeholder={isHi ? 'समस्या स्पष्ट लिखें (जैसे: 5 दिन से हैंडपंप खराब है)...' : 'Describe the issue clearly...'}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none resize-none"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <label className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors">
-                <Camera className="w-3.5 h-3.5 text-emerald-600" />
-                <span>{photo ? (isHi ? 'फोटो बदलें' : 'Change Photo') : (isHi ? 'फोटो जोड़ें' : 'Add Photo')}</span>
-                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="hidden" />
-              </label>
-
-              <button
-                type="button"
-                onClick={captureGPS}
-                disabled={detectingGps}
-                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors"
-              >
-                <Navigation className={`w-3.5 h-3.5 text-sky-600 ${detectingGps ? 'animate-spin' : ''}`} />
-                <span>{gps ? (isHi ? 'GPS जुड़ा ✓' : 'GPS Tagged ✓') : (isHi ? 'GPS जोड़ें' : 'Tag GPS')}</span>
-              </button>
-            </div>
-
-            {photo && (
-              <div className="relative rounded-xl overflow-hidden border border-border h-24">
-                <img src={photo} alt="Complaint preview" className="w-full h-full object-cover" />
-                <button type="button" onClick={() => setPhoto('')} className="absolute top-1.5 right-1.5 bg-rose-600 text-white rounded-full p-1 cursor-pointer">
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-
-            {gps && (
-              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg flex items-center gap-1 font-semibold">
-                <MapPin className="w-3 h-3 shrink-0" />
-                GPS: {gps.lat}, {gps.lng}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {submitting ? (isHi ? 'दर्ज हो रहा है...' : 'Submitting...') : (isHi ? 'शिकायत दर्ज करें व टिकट ID पाएं' : 'Submit Complaint & Get Ticket ID')}
-            </button>
-          </form>
-
+        <div className="space-y-2.5">
           {/* Track Complaints List */}
-          <div className="lg:col-span-3 bg-card rounded-2xl border border-border p-3.5 shadow-xs flex flex-col space-y-2.5">
+          <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs flex flex-col space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-border/60 pb-2">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground mr-1">
@@ -589,23 +471,43 @@ const PanchayatHub = () => {
                   </button>
                 ))}
               </div>
-              <div className="relative w-full sm:w-48">
-                <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder={isHi ? 'टिकट ID या वार्ड खोजें...' : 'Search ticket ID or ward...'}
-                  value={trackQuery}
-                  onChange={(e) => setTrackQuery(e.target.value)}
-                  className="w-full pl-8 pr-2.5 py-1 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none"
-                />
+              <div className="flex items-center gap-2 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-48">
+                  <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder={isHi ? 'टिकट ID या वार्ड खोजें...' : 'Search ticket ID or ward...'}
+                    value={trackQuery}
+                    onChange={(e) => setTrackQuery(e.target.value)}
+                    className="w-full pl-8 pr-2.5 py-1 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setComplaintModalOpen(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0 cursor-pointer shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {isHi ? 'नई शिकायत' : 'Add New'}
+                </button>
               </div>
             </div>
 
             {filteredComplaints.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center py-8 text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
-                <MessageSquareWarning className="w-7 h-7 mb-1.5 opacity-40" />
-                <p className="text-xs font-semibold text-foreground">{isHi ? 'अभी कोई शिकायत दर्ज नहीं है' : 'No complaints filed yet'}</p>
-                <p className="text-[11px]">{isHi ? 'बाएं फॉर्म से गाँव की समस्या दर्ज करके टिकट ID पाएं।' : 'Submit a village issue on the left to generate a tracking ticket.'}</p>
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-10 text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border space-y-2">
+                <MessageSquareWarning className="w-7 h-7 opacity-40" />
+                <div>
+                  <p className="text-xs font-semibold text-foreground">{isHi ? 'अभी कोई शिकायत दर्ज नहीं है' : 'No complaints filed yet'}</p>
+                  <p className="text-[11px]">{isHi ? 'नई शिकायत दर्ज करने के लिए "Add New" पर क्लिक करें।' : 'Click "Add New" to file a village issue and get a tracking ticket.'}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setComplaintModalOpen(true)}
+                  className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shadow-xs transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {isHi ? 'नई शिकायत दर्ज करें' : 'Add New Complaint'}
+                </button>
               </div>
             ) : (
               <div className="space-y-2 max-h-[420px] overflow-y-auto thin-scrollbar pr-1">
@@ -788,6 +690,147 @@ const PanchayatHub = () => {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Add New Complaint Modal */}
+      {complaintModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3"
+          onClick={() => setComplaintModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSubmitComplaint}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-card rounded-2xl border border-border w-full max-w-md p-4 shadow-xl space-y-2.5 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-border/60 pb-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground flex items-center gap-1.5">
+                <MessageSquareWarning className="w-4 h-4 text-emerald-600" />
+                {isHi ? 'नई ग्राम शिकायत दर्ज करें' : 'File New Gram Complaint'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setComplaintModalOpen(false)}
+                className="p-1 text-muted-foreground hover:text-foreground cursor-pointer rounded-lg hover:bg-secondary"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समस्या की श्रेणी' : 'Issue Category'}</label>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs font-semibold text-foreground focus:outline-none"
+              >
+                {issueCategories.length === 0 ? (
+                  <option value="">{isHi ? 'लोड हो रहा है...' : 'Loading categories...'}</option>
+                ) : (
+                  issueCategories.map((c) => (
+                    <option key={c.id || c.label} value={c.label}>{c.label}</option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <div className="col-span-2">
+                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'ग्राम पंचायत / गाँव' : 'Gram Panchayat / Village'}</label>
+                <input
+                  type="text"
+                  placeholder={isHi ? 'जैसे: Andupur' : 'e.g. Andupur'}
+                  value={village}
+                  onChange={(e) => setVillage(e.target.value)}
+                  className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'वार्ड' : 'Ward'}</label>
+                <select
+                  value={wardNumber}
+                  onChange={(e) => setWardNumber(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:outline-none"
+                >
+                  {wardsList.length === 0 ? (
+                    <option value={wardNumber}>{wardNumber || 'Ward 1'}</option>
+                  ) : (
+                    wardsList.map((w) => <option key={w} value={w}>{w}</option>)
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[10px] font-bold text-muted-foreground">{isHi ? 'समस्या का पूरा विवरण' : 'Problem Details'}</label>
+                <button
+                  type="button"
+                  onClick={startHindiVoice}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                    listening
+                      ? 'bg-rose-600 text-white animate-pulse'
+                      : 'bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                  }`}
+                >
+                  {listening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
+                  {listening ? (isHi ? 'सुन रहे हैं...' : 'Listening...') : (isHi ? 'हिन्दी में बोलें' : 'Speak Hindi')}
+                </button>
+              </div>
+              <textarea
+                rows={3}
+                placeholder={isHi ? 'समस्या स्पष्ट लिखें (जैसे: 5 दिन से हैंडपंप खराब है)...' : 'Describe the issue clearly...'}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-2.5 py-1.5 bg-background border border-border rounded-xl text-xs text-foreground focus:ring-2 focus:ring-emerald-500/30 focus:outline-none resize-none"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors">
+                <Camera className="w-3.5 h-3.5 text-emerald-600" />
+                <span>{photo ? (isHi ? 'फोटो बदलें' : 'Change Photo') : (isHi ? 'फोटो जोड़ें' : 'Add Photo')}</span>
+                <input type="file" accept="image/*" capture="environment" onChange={handlePhotoUpload} className="hidden" />
+              </label>
+
+              <button
+                type="button"
+                onClick={captureGPS}
+                disabled={detectingGps}
+                className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-secondary hover:bg-accent border border-border text-xs font-bold text-foreground cursor-pointer transition-colors"
+              >
+                <Navigation className={`w-3.5 h-3.5 text-sky-600 ${detectingGps ? 'animate-spin' : ''}`} />
+                <span>{gps ? (isHi ? 'GPS जुड़ा ✓' : 'GPS Tagged ✓') : (isHi ? 'GPS जोड़ें' : 'Tag GPS')}</span>
+              </button>
+            </div>
+
+            {photo && (
+              <div className="relative rounded-xl overflow-hidden border border-border h-24">
+                <img src={photo} alt="Complaint preview" className="w-full h-full object-cover" />
+                <button type="button" onClick={() => setPhoto('')} className="absolute top-1.5 right-1.5 bg-rose-600 text-white rounded-full p-1 cursor-pointer">
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
+
+            {gps && (
+              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg flex items-center gap-1 font-semibold">
+                <MapPin className="w-3 h-3 shrink-0" />
+                GPS: {gps.lat}, {gps.lng}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {submitting ? (isHi ? 'दर्ज हो रहा है...' : 'Submitting...') : (isHi ? 'शिकायत दर्ज करें व टिकट ID पाएं' : 'Submit Complaint & Get Ticket ID')}
+            </button>
+          </form>
         </div>
       )}
 
