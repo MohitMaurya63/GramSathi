@@ -5,6 +5,10 @@ const PanchayatComplaint = require('../src/models/PanchayatComplaint');
 const PanchayatWork = require('../src/models/PanchayatWork');
 const CitizenServiceLog = require('../src/models/CitizenServiceLog');
 const Tractor = require('../src/models/Tractor');
+const JCB = require('../src/models/JCB');
+const Labour = require('../src/models/Labour');
+const Electrician = require('../src/models/Electrician');
+const Plumber = require('../src/models/Plumber');
 const Booking = require('../src/models/Booking');
 const EmergencyContact = require('../src/models/EmergencyContact');
 const LocalJob = require('../src/models/LocalJob');
@@ -327,7 +331,7 @@ async function run() {
     ]);
   }
 
-  // 4. Seed Tractor Listing + Bookings if empty
+  // 4. Seed Tractor, JCB, Labour, Electrician, Plumber & Bookings if empty
   let tractor = await Tractor.findOne({ owner: provider._id });
   if (!tractor) {
     tractor = await Tractor.create({
@@ -341,6 +345,141 @@ async function run() {
       status: 'approved',
       isAvailable: true
     });
+  }
+
+  if ((await JCB.countDocuments()) === 0) {
+    await JCB.insertMany([
+      {
+        owner: provider._id,
+        jcbType: 'JCB 3DX Super Backhoe Loader',
+        ratePerHour: 1200,
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.8,
+        status: 'approved',
+        isAvailable: true
+      },
+      {
+        owner: provider._id,
+        jcbType: 'JCB 3DX EcoXcellence (Khai & Samtal)',
+        ratePerHour: 1100,
+        village: 'Paraspur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.6,
+        status: 'approved',
+        isAvailable: true
+      }
+    ]);
+  }
+
+  if ((await Labour.countDocuments()) === 0) {
+    await Labour.insertMany([
+      {
+        user: provider._id,
+        skillType: 'skilled',
+        dailyRate: 650,
+        experienceYears: 6,
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.7,
+        status: 'approved',
+        isAvailable: true
+      },
+      {
+        user: citizen._id,
+        skillType: 'semi-skilled',
+        dailyRate: 500,
+        experienceYears: 4,
+        village: 'Paraspur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.5,
+        status: 'approved',
+        isAvailable: true
+      },
+      {
+        user: provider._id,
+        skillType: 'unskilled',
+        dailyRate: 400,
+        experienceYears: 3,
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.4,
+        status: 'approved',
+        isAvailable: true
+      }
+    ]);
+  }
+
+  if ((await Electrician.countDocuments()) === 0) {
+    await Electrician.insertMany([
+      {
+        user: provider._id,
+        specialization: 'House Wiring, Inverter & Submersible Motor Repair',
+        visitCharge: 200,
+        experienceYears: 7,
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.9,
+        status: 'approved',
+        isAvailable: true
+      },
+      {
+        user: provider._id,
+        specialization: '3-Phase Tube Well Starter & Solar Panel Setup',
+        visitCharge: 250,
+        experienceYears: 5,
+        village: 'Paraspur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.6,
+        status: 'approved',
+        isAvailable: true
+      }
+    ]);
+  }
+
+  if ((await Plumber.countDocuments()) === 0) {
+    await Plumber.insertMany([
+      {
+        user: provider._id,
+        specialization: 'Handpump, Submersible Pipe Fitting & Overhead Tank',
+        visitCharge: 180,
+        experienceYears: 6,
+        village: 'Andupur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.8,
+        status: 'approved',
+        isAvailable: true
+      },
+      {
+        user: provider._id,
+        specialization: 'Bathroom Fitting, Borewell Line & Leakage Repair',
+        visitCharge: 220,
+        experienceYears: 4,
+        village: 'Paraspur',
+        block: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        rating: 4.5,
+        status: 'approved',
+        isAvailable: true
+      }
+    ]);
   }
 
   if ((await Booking.countDocuments()) === 0) {
