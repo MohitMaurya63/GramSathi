@@ -79,7 +79,7 @@ const Home = () => {
   // Quick Village Picker + Live Panchayat Snapshot
   const [locModalOpen, setLocModalOpen] = useState(false);
   const [tempLoc, setTempLoc] = useState({ state: '', district: '', block: '', village: '' });
-  const [panchayatSnapshot, setPanchayatSnapshot] = useState({ notices: [], works: [], officials: [] });
+  const [panchayatSnapshot, setPanchayatSnapshot] = useState({ notices: [], works: [], officials: [], complaints: [] });
   const [loadingPanchayat, setLoadingPanchayat] = useState(false);
 
   const effectiveVillage = activeVillage || user?.village || '';
@@ -93,15 +93,40 @@ const Home = () => {
         const q = new URLSearchParams();
         if (effectiveVillage) q.set('village', effectiveVillage);
         if (effectiveDistrict) q.set('district', effectiveDistrict);
-        const [nRes, wRes, dRes] = await Promise.all([
+
+        const dq = new URLSearchParams();
+        if (effectiveDistrict) dq.set('district', effectiveDistrict);
+
+        const [nRes, wRes, dRes, cRes] = await Promise.all([
           api.get(`/complaints/notices?${q.toString()}`).catch(() => ({ data: { data: [] } })),
           api.get(`/complaints/works?${q.toString()}`).catch(() => ({ data: { data: [] } })),
           api.get(`/complaints/directory?${q.toString()}`).catch(() => ({ data: { data: [] } })),
+          api.get(`/complaints?${q.toString()}`).catch(() => ({ data: { data: [] } })),
         ]);
+
+        let notices = nRes.data?.data || [];
+        let works = wRes.data?.data || [];
+        let officials = dRes.data?.data || [];
+        let complaints = cRes.data?.data || [];
+
+        if (effectiveDistrict && effectiveVillage) {
+          const [fn, fw, fd, fc] = await Promise.all([
+            notices.length === 0 ? api.get(`/complaints/notices?${dq.toString()}`).catch(() => ({ data: { data: [] } })) : null,
+            works.length === 0 ? api.get(`/complaints/works?${dq.toString()}`).catch(() => ({ data: { data: [] } })) : null,
+            officials.length === 0 ? api.get(`/complaints/directory?${dq.toString()}`).catch(() => ({ data: { data: [] } })) : null,
+            complaints.length === 0 ? api.get(`/complaints?${dq.toString()}`).catch(() => ({ data: { data: [] } })) : null,
+          ]);
+          if (fn) notices = fn.data?.data || [];
+          if (fw) works = fw.data?.data || [];
+          if (fd) officials = fd.data?.data || [];
+          if (fc) complaints = fc.data?.data || [];
+        }
+
         setPanchayatSnapshot({
-          notices: (nRes.data?.data || []).slice(0, 2),
-          works: (wRes.data?.data || []).slice(0, 2),
-          officials: (dRes.data?.data || []).slice(0, 3),
+          notices: notices.slice(0, 3),
+          works: works.slice(0, 3),
+          officials: officials.slice(0, 3),
+          complaints,
         });
       } finally {
         setLoadingPanchayat(false);
@@ -470,44 +495,83 @@ const Home = () => {
         {loadingPanchayat ? (
           <div className="py-3 text-center text-[11px] text-muted-foreground">{isHi ? 'पंचायत डेटा लोड हो रहा है...' : 'Loading Panchayat data...'}</div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1">
-              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center gap-1">
-                <Users className="w-3 h-3 text-emerald-600" /> {isHi ? 'ग्राम प्रधान व अधिकारी' : 'Panchayat Officials'}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {/* 1. Officials */}
+            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
+              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
+                <span className="flex items-center gap-1"><Users className="w-3 h-3 text-emerald-600" /> {isHi ? 'ग्राम प्रधान व अधिकारी' : 'Panchayat Officials'}</span>
+                <Link to="/panchayat" className="text-[10px] font-bold text-emerald-600 hover:underline">{panchayatSnapshot.officials.length}</Link>
               </div>
               {panchayatSnapshot.officials.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई अधिकारी सूचीबद्ध नहीं' : 'No officials listed yet'}</p>
               ) : panchayatSnapshot.officials.map((o) => (
-                <div key={o._id} className="text-[11px] font-semibold text-foreground flex justify-between">
+                <div key={o._id} className="text-[11px] font-semibold text-foreground flex items-center justify-between gap-1">
                   <span className="truncate">{o.name}</span>
-                  <span className="text-[10px] text-emerald-600 uppercase">{o.role?.replace('_', ' ')}</span>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 uppercase shrink-0">
+                    {o.role?.replace('_', ' ')}
+                  </span>
                 </div>
               ))}
             </div>
 
-            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1">
-              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center gap-1">
-                <Megaphone className="w-3 h-3 text-amber-600" /> {isHi ? 'ताज़ा पंचायत सूचनाएं' : 'Latest Notices'}
+            {/* 2. Latest Notices */}
+            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
+              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
+                <span className="flex items-center gap-1"><Megaphone className="w-3 h-3 text-amber-600" /> {isHi ? 'ताज़ा पंचायत सूचनाएं' : 'Latest Notices'}</span>
+                <Link to="/panchayat" className="text-[10px] font-bold text-amber-600 hover:underline">{panchayatSnapshot.notices.length}</Link>
               </div>
               {panchayatSnapshot.notices.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई नई सूचना नहीं' : 'No recent notices'}</p>
               ) : panchayatSnapshot.notices.map((n) => (
-                <div key={n._id} className="text-[11px] font-semibold text-foreground truncate">{n.title}</div>
+                <Link key={n._id} to="/panchayat" className="block text-[11px] font-semibold text-foreground hover:text-emerald-600 truncate">
+                  • {n.title}
+                </Link>
               ))}
             </div>
 
-            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1">
-              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center gap-1">
-                <Hammer className="w-3 h-3 text-sky-600" /> {isHi ? 'गाँव के विकास कार्य' : 'Development Works'}
+            {/* 3. Development Works */}
+            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 space-y-1.5">
+              <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between">
+                <span className="flex items-center gap-1"><Hammer className="w-3 h-3 text-sky-600" /> {isHi ? 'गाँव के विकास कार्य' : 'Development Works'}</span>
+                <Link to="/panchayat" className="text-[10px] font-bold text-sky-600 hover:underline">{panchayatSnapshot.works.length}</Link>
               </div>
               {panchayatSnapshot.works.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई कार्य दर्ज नहीं' : 'No works logged yet'}</p>
               ) : panchayatSnapshot.works.map((w) => (
-                <div key={w._id} className="text-[11px] font-semibold text-foreground flex justify-between gap-2">
-                  <span className="truncate">{w.title}</span>
-                  <span className="text-emerald-600 font-bold shrink-0">{w.progress || 0}%</span>
+                <div key={w._id} className="space-y-0.5">
+                  <div className="text-[11px] font-semibold text-foreground flex justify-between gap-2">
+                    <span className="truncate">{w.title}</span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-bold shrink-0">{w.progress || 0}%</span>
+                  </div>
+                  <div className="w-full h-1 bg-border rounded-full overflow-hidden">
+                    <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                  </div>
                 </div>
               ))}
+            </div>
+
+            {/* 4. Gram Complaints Tracker */}
+            <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 flex flex-col justify-between space-y-1.5">
+              <div>
+                <div className="text-[10px] font-extrabold text-muted-foreground uppercase flex items-center justify-between mb-1">
+                  <span className="flex items-center gap-1"><FileCheck2 className="w-3 h-3 text-rose-600" /> {isHi ? 'ग्राम शिकायतें' : 'Gram Complaints'}</span>
+                  <span className="text-[10px] font-bold text-foreground">{panchayatSnapshot.complaints.length}</span>
+                </div>
+                <div className="flex items-center gap-2 text-[10px] font-bold">
+                  <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                    {isHi ? 'लंबित:' : 'Pending:'} {panchayatSnapshot.complaints.filter((c) => c.status !== 'Resolved').length}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                    {isHi ? 'हल:' : 'Resolved:'} {panchayatSnapshot.complaints.filter((c) => c.status === 'Resolved').length}
+                  </span>
+                </div>
+              </div>
+              <Link
+                to="/panchayat"
+                className="inline-flex items-center justify-center gap-1 w-full py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition-colors"
+              >
+                {isHi ? '+ शिकायत दर्ज करें / ट्रैक करें' : '+ File / Track Complaint'}
+              </Link>
             </div>
           </div>
         )}
