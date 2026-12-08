@@ -15,6 +15,8 @@ const LocalJob = require('../src/models/LocalJob');
 const MarketplaceListing = require('../src/models/MarketplaceListing');
 const LostFound = require('../src/models/LostFound');
 const BusinessListing = require('../src/models/BusinessListing');
+const ServiceCategory = require('../src/models/ServiceCategory');
+const DynamicServiceListing = require('../src/models/DynamicServiceListing');
 
 const DEFAULT_PASS = 'GramSathi@123';
 
@@ -716,6 +718,178 @@ async function run() {
     Plumber.updateMany({ 'location.coordinates': [0, 0], village: 'Andupur' }, { $set: { location: gondaCoords } }),
     Plumber.updateMany({ 'location.coordinates': [0, 0], village: 'Paraspur' }, { $set: { location: paraspurCoords } }),
   ]);
+
+  // 6. Seed Dynamic Village Service Categories & Listings if empty
+  const villageCategories = [
+    {
+      name: 'Harvester & Thresher',
+      hindiName: 'हार्वेस्टर / थ्रेशर',
+      slug: 'harvester-thresher',
+      icon: 'Sprout',
+      color: 'emerald',
+      rateUnit: '/hr',
+      description: 'Combine harvester, wheat thresher & paddy reaper booking',
+      listings: [
+        { title: 'Kartar Combine Harvester (Gehu / Dhan)', providerName: 'Balwant Singh', mobile: '9839000201', rate: 1800, experienceYears: 8, village: 'Andupur', description: 'Fast grain harvesting with clean threshing, available across Paraspur block.' },
+        { title: 'Multicrop Tractor Thresher', providerName: 'Rakesh Kumar Yadav', mobile: '9839000202', rate: 950, experienceYears: 5, village: 'Paraspur', description: 'Wheat, mustard & gram threshing at doorstep.' }
+      ]
+    },
+    {
+      name: 'Borewell & Submersible',
+      hindiName: 'बोरवेल / सबमर्सिबल',
+      slug: 'borewell-submersible',
+      icon: 'Droplets',
+      color: 'sky',
+      rateUnit: '/visit',
+      description: 'Borewell drilling, motor lowering & tubewell repair',
+      listings: [
+        { title: 'Deep Borewell & Submersible Fitting', providerName: 'Kanhaiya Lal Nishad', mobile: '9839000203', rate: 500, experienceYears: 9, village: 'Andupur', description: '1.5HP to 5HP submersible pump installation & pipe extraction.' },
+        { title: 'Tube Well & Handpump Boring', providerName: 'Ramashankar Verma', mobile: '9839000204', rate: 450, experienceYears: 7, village: 'Paraspur', description: 'Complete agricultural boring and India Mark II handpump repair.' }
+      ]
+    },
+    {
+      name: 'Solar & Inverter',
+      hindiName: 'सोलर व इन्वर्टर',
+      slug: 'solar-inverter',
+      icon: 'Sun',
+      color: 'amber',
+      rateUnit: '/visit',
+      description: 'Solar panel setup, solar pump & inverter battery service',
+      listings: [
+        { title: 'Solar Pump & Rooftop Panel Technician', providerName: 'Vivek Kumar Shukla', mobile: '9839000205', rate: 300, experienceYears: 6, village: 'Andupur', description: 'PM-KUSUM solar pump servicing, inverter wiring & battery check.' },
+        { title: 'Luminous / Microtek Inverter & Solar Setup', providerName: 'Sandeep Tiwari', mobile: '9839000206', rate: 250, experienceYears: 4, village: 'Paraspur', description: 'Home solar panel fitting and battery maintenance.' }
+      ]
+    },
+    {
+      name: 'Veterinary Doctor',
+      hindiName: 'पशु चिकित्सक',
+      slug: 'veterinary-doctor',
+      icon: 'Stethoscope',
+      color: 'rose',
+      rateUnit: '/visit',
+      description: 'Home visit for cow, buffalo & goat treatment and AI',
+      listings: [
+        { title: 'Pashu Chikitsak (Cow / Buffalo Specialist)', providerName: 'Dr. Ajay Pratap Verma', mobile: '9839000207', rate: 350, experienceYears: 10, village: 'Andupur', description: '24x7 emergency livestock treatment, vaccination & artificial insemination.' },
+        { title: 'Dairy Cattle Health & Vaccination Visit', providerName: 'Dr. Manoj Kumar', mobile: '9839000208', rate: 300, experienceYears: 6, village: 'Paraspur', description: 'Fever, mastitis, calving care and deworming at farm.' }
+      ]
+    },
+    {
+      name: 'Transport & Pickup',
+      hindiName: 'पिकअप / माल ढुलाई',
+      slug: 'transport-pickup',
+      icon: 'Truck',
+      color: 'amber',
+      rateUnit: '/hr',
+      description: 'Bolero Pickup, Tata Ace & trolley for mandi crop transport',
+      listings: [
+        { title: 'Bolero Pickup (Grain & Fertilizer Transport)', providerName: 'guddu Khan', mobile: '9839000209', rate: 600, experienceYears: 7, village: 'Andupur', description: 'Direct farm-to-mandi grain sacks, sand, brick & fertilizer transport.' },
+        { title: 'Tata Ace Chhota Hathi (Local Shifting)', providerName: 'Pappu Chauhan', mobile: '9839000210', rate: 450, experienceYears: 5, village: 'Paraspur', description: 'Fast local delivery across Gonda, Paraspur & nearby markets.' }
+      ]
+    },
+    {
+      name: 'Mason / Rajmistri',
+      hindiName: 'राजमिस्त्री',
+      slug: 'mason-rajmistri',
+      icon: 'Hammer',
+      color: 'orange',
+      rateUnit: '/day',
+      description: 'House construction, plaster, tiles & boundary wall work',
+      listings: [
+        { title: 'Experienced Rajmistri (Pucca Makan & Plaster)', providerName: 'Ramferan Prajapati', mobile: '9839000211', rate: 750, experienceYears: 12, village: 'Andupur', description: 'Brickwork, RCC slab, plaster & flooring with helper team.' },
+        { title: 'Tiles, Marble & Bathroom Construction Mistri', providerName: 'Satyendra Kumar', mobile: '9839000212', rate: 800, experienceYears: 8, village: 'Paraspur', description: 'Clean tile fitting, kitchen slab & waterproofing work.' }
+      ]
+    },
+    {
+      name: 'Carpenter & Painter',
+      hindiName: 'बढ़ई व पेंटर',
+      slug: 'carpenter-painter',
+      icon: 'Paintbrush',
+      color: 'orange',
+      rateUnit: '/day',
+      description: 'Wooden doors, windows, furniture, putty & house painting',
+      listings: [
+        { title: 'Wood Carpenter (Darwaza, Khidki & Furniture)', providerName: 'Harishankar Vishwakarma', mobile: '9839000213', rate: 700, experienceYears: 11, village: 'Andupur', description: 'Teak/sheesham door frames, beds, almirah & repair.' },
+        { title: 'Wall Putty & Exterior House Painter', providerName: 'Dharmendra Kumar', mobile: '9839000214', rate: 650, experienceYears: 6, village: 'Paraspur', description: 'Asian/Berger putty, primer & waterproof exterior paint.' }
+      ]
+    },
+    {
+      name: 'Tent, DJ & Catering',
+      hindiName: 'टेंट, डीजे व हलवाई',
+      slug: 'tent-dj-catering',
+      icon: 'Tent',
+      color: 'rose',
+      rateUnit: '/fixed',
+      description: 'Wedding tent, sound DJ, generator & halwai booking',
+      listings: [
+        { title: 'Maa Durga Tent House, Light & Generator', providerName: 'Pawan Kumar Gupta', mobile: '9839000215', rate: 5500, experienceYears: 10, village: 'Andupur', description: 'Complete wedding pandal, chairs, lighting & silent DG set.' },
+        { title: 'Shahi Halwai & Village Event Catering', providerName: 'Brijmohan Halwai', mobile: '9839000216', rate: 3500, experienceYears: 14, village: 'Paraspur', description: 'Pure desi ghee sweets, poori-sabzi & marriage feast team.' }
+      ]
+    },
+    {
+      name: 'Mechanic & Welding',
+      hindiName: 'मैकेनिक व वेल्डिंग',
+      slug: 'mechanic-welding',
+      icon: 'Wrench',
+      color: 'indigo',
+      rateUnit: '/visit',
+      description: 'Tractor, bike, diesel engine & iron gate welding repair',
+      listings: [
+        { title: 'Mobile Tractor & Diesel Engine Mechanic', providerName: 'Irfan Ahmad', mobile: '9839000217', rate: 300, experienceYears: 9, village: 'Andupur', description: 'On-farm tractor breakdown, pump set & thresher repair.' },
+        { title: 'Iron Gate, Grill & Trolley Welding', providerName: 'Raju Lohar', mobile: '9839000218', rate: 350, experienceYears: 7, village: 'Paraspur', description: 'Portable welding machine for farm implements & gates.' }
+      ]
+    },
+    {
+      name: 'Bolero / Taxi Booking',
+      hindiName: 'टैक्सी / बोलेरो',
+      slug: 'bolero-taxi',
+      icon: 'Car',
+      color: 'indigo',
+      rateUnit: '/day',
+      description: 'Bolero, Scorpio & Ertiga for hospital, station & wedding',
+      listings: [
+        { title: '7-Seater Bolero Neo AC (24x7 Village Taxi)', providerName: 'Amit Kumar Singh', mobile: '9839000219', rate: 1800, experienceYears: 6, village: 'Andupur', description: 'Gonda, Ayodhya, Lucknow airport & emergency hospital travel.' },
+        { title: 'Swift Dzire / Ertiga Family Cab', providerName: 'Nitin Mishra', mobile: '9839000220', rate: 1600, experienceYears: 5, village: 'Paraspur', description: 'Clean AC cab for outstation & family functions.' }
+      ]
+    }
+  ];
+
+  for (const catDef of villageCategories) {
+    let cat = await ServiceCategory.findOne({ slug: catDef.slug });
+    if (!cat) {
+      cat = await ServiceCategory.create({
+        name: catDef.name,
+        hindiName: catDef.hindiName,
+        slug: catDef.slug,
+        icon: catDef.icon,
+        color: catDef.color,
+        rateUnit: catDef.rateUnit,
+        description: catDef.description,
+        isActive: true
+      });
+    }
+    const existingCount = await DynamicServiceListing.countDocuments({ category: cat._id });
+    if (existingCount === 0) {
+      await DynamicServiceListing.insertMany(
+        catDef.listings.map((l) => ({
+          category: cat._id,
+          owner: provider._id,
+          title: l.title,
+          providerName: l.providerName,
+          mobile: l.mobile,
+          rate: l.rate,
+          experienceYears: l.experienceYears,
+          description: l.description,
+          village: l.village,
+          block: 'Paraspur',
+          district: 'Gonda',
+          state: 'Uttar Pradesh',
+          isAvailable: true,
+          rating: 4.7,
+          status: 'approved'
+        }))
+      );
+    }
+  }
 
   console.log('✅ All 14 role accounts and realistic domain data seeded successfully!');
   await mongoose.disconnect();
