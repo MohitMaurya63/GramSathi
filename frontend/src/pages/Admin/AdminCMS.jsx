@@ -137,6 +137,24 @@ const AdminCMS = () => {
   const activeCount = useMemo(() => contentList.filter((i) => i.isActive).length, [contentList]);
   const draftCount = contentList.length - activeCount;
 
+  const handleSyncLiveFuel = async () => {
+    try {
+      setFuelLoading(true);
+      const { data } = await api.get('/dashboard/fuel-rates?refresh=true');
+      setFuelData({
+        petrol: data.petrol || '',
+        diesel: data.diesel || '',
+        cng: data.cng || '',
+        lpg: data.lpg || '',
+      });
+      toast.success(isHi ? 'लाइव ईंधन दरें सिंक हो गईं!' : 'Live fuel rates synced!');
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'लाइव सिंक विफल' : 'Live sync failed'));
+    } finally {
+      setFuelLoading(false);
+    }
+  };
+
   const handleOpenAdd = () => {
     setSelectedItem(null);
     setFormData({
@@ -559,7 +577,16 @@ const AdminCMS = () => {
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-2 border-t border-border">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                  <button
+                    type="button"
+                    onClick={handleSyncLiveFuel}
+                    disabled={fuelLoading}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${fuelLoading ? 'animate-spin' : ''}`} />
+                    {isHi ? 'लाइव API सिंक करें' : 'Sync Live API'}
+                  </button>
                   <Button type="submit" variant="save" size="sm" isLoading={fuelSaving} className="text-xs px-4">
                     {isHi ? 'ईंधन दरें सहेजें' : 'Save Fuel Rates'}
                   </Button>

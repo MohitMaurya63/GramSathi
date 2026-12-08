@@ -7,6 +7,7 @@ const FuelRatesSchema = new mongoose.Schema({
   lpg: { type: Number, required: true },
   state: { type: String, default: 'Uttar Pradesh', index: true },
   district: { type: String, default: 'Gonda', index: true },
+  source: { type: String, default: 'goodreturns_live' },
   updatedAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 

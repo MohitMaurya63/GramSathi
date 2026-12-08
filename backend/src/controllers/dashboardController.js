@@ -333,46 +333,31 @@ exports.getCurrencyRates = asyncHandler(async (req, res) => {
   res.status(200).json(rates);
 });
 
-// 4. Get Fuel Rates
+// 4. Get Fuel Rates (Live free public feed + MongoDB 6-hour cache)
 exports.getFuelRates = asyncHandler(async (req, res) => {
   const district = (req.query.district || '').trim();
   const state = (req.query.state || '').trim();
+  const forceRefresh = req.query.refresh === 'true';
   const lookupName = district || state || 'New Delhi';
-  let rates = await FuelRates.findOne({ district: new RegExp(`^${lookupName}$`, 'i') });
+  const escapedLookup = lookupName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  // State/city baseline fuel pricing rules across India
-  const FUEL_PRICE_MAP = {
-    'gonda': { petrol: 95.12, diesel: 88.54, cng: 76.90, lpg: 895.00 },
-    'lucknow': { petrol: 94.65, diesel: 87.75, cng: 88.50, lpg: 840.50 },
-    'kanpur': { petrol: 94.80, diesel: 87.92, cng: 87.20, lpg: 845.00 },
-    'gorakhpur': { petrol: 95.30, diesel: 88.42, cng: 89.00, lpg: 860.00 },
-    'varanasi': { petrol: 95.05, diesel: 88.20, cng: 88.90, lpg: 855.00 },
-    'patna': { petrol: 105.18, diesel: 92.04, cng: 84.50, lpg: 901.00 },
-    'delhi': { petrol: 94.72, diesel: 87.62, cng: 75.09, lpg: 803.00 },
-    'mumbai': { petrol: 103.44, diesel: 89.97, cng: 75.00, lpg: 802.50 },
-    'pune': { petrol: 104.08, diesel: 90.61, cng: 86.00, lpg: 806.00 },
-    'jaipur': { petrol: 104.88, diesel: 90.36, cng: 91.50, lpg: 806.50 },
-    'bhopal': { petrol: 106.47, diesel: 91.84, cng: 91.00, lpg: 808.50 },
-    'bengaluru': { petrol: 102.86, diesel: 88.94, cng: 85.00, lpg: 805.50 },
-    'hyderabad': { petrol: 107.41, diesel: 95.65, cng: 92.00, lpg: 855.00 },
-    'kolkata': { petrol: 104.95, diesel: 91.76, cng: 89.00, lpg: 829.00 },
-    'chennai': { petrol: 100.75, diesel: 92.34, cng: 86.50, lpg: 818.50 },
-    'ahmedabad': { petrol: 94.44, diesel: 90.11, cng: 77.26, lpg: 810.00 },
-    'chandigarh': { petrol: 94.24, diesel: 82.40, cng: 89.20, lpg: 812.50 },
-    'default': { petrol: 96.40, diesel: 89.10, cng: 84.50, lpg: 835.00 }
-  };
+  let rates = await FuelRates.findOne({ district: new RegExp(`^${escapedLookup}$`, 'i') });
+  const isStale = !rates || (Date.now() - new Date(rates.updatedAt).getTime()) > 6 * 60 * 60 * 1000;
+
+  if (forceRefresh || isStale) {
+    try {
+      const FuelService = require('../services/FuelService');
+      rates = await FuelService.refreshFuelRates({ district, state });
+    } catch (err) {
+      console.error('[getFuelRates] Live fetch fallback:', err.message);
+      if (!rates) {
+        rates = await FuelRates.findOne().sort({ updatedAt: -1 });
+      }
+    }
+  }
 
   if (!rates) {
-    const prices = FUEL_PRICE_MAP[lookupName.toLowerCase()] || FUEL_PRICE_MAP['default'];
-    rates = {
-      petrol: prices.petrol,
-      diesel: prices.diesel,
-      cng: prices.cng,
-      lpg: prices.lpg,
-      district: lookupName,
-      state: state || 'India',
-      updatedAt: new Date()
-    };
+    return res.status(503).json({ message: 'Live fuel rates temporarily unavailable' });
   }
 
   res.status(200).json(rates);
