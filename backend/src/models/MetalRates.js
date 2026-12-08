@@ -7,6 +7,9 @@ const MetalRatesSchema = new mongoose.Schema({
   gold24KChange: { type: Number, default: 0 },
   gold22KChange: { type: Number, default: 0 },
   silverChange: { type: Number, default: 0 },
+  priceDate: { type: String, default: null },
+  fetchedAt: { type: Date, default: Date.now },
+  source: { type: String, default: 'live' },
   updatedAt: { type: Date, default: Date.now }
 }, { timestamps: true });
 

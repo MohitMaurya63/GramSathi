@@ -62,8 +62,9 @@ const FuelMetalWidget = () => {
   };
 
   const renderTrend = (value) => {
-    if (value === undefined || value === null) return null;
-    const isPositive = value >= 0;
+    const num = Number(value);
+    if (value === undefined || value === null || !Number.isFinite(num) || num === 0) return null;
+    const isPositive = num > 0;
     return (
       <span className={`inline-flex items-center text-[9px] font-bold px-1.5 py-0.5 rounded-full ml-1 ${
         isPositive
@@ -71,7 +72,7 @@ const FuelMetalWidget = () => {
           : 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
       }`}>
         {isPositive ? <ArrowUpRight size={9} /> : <ArrowDownRight size={9} />}
-        {isPositive ? `+${value}%` : `${value}%`}
+        {isPositive ? `+${num}%` : `${num}%`}
       </span>
     );
   };
@@ -162,8 +163,8 @@ const FuelMetalWidget = () => {
             </p>
             <p className="text-[10px] text-muted-foreground">
               {isHi
-                ? 'SuperAdmin Settings से इसे राज्य व जिले के अनुसार सक्रिय कर सकते हैं।'
-                : 'SuperAdmin can enable specific states & districts in Settings.'}
+                ? 'SuperAdmin CMS → Fuel Rates से इसे राज्य व जिले के अनुसार सक्रिय कर सकते हैं।'
+                : 'SuperAdmin can enable specific states & districts in CMS → Fuel Rates.'}
             </p>
           </div>
         ) : (
@@ -212,9 +213,20 @@ const FuelMetalWidget = () => {
             {t('dashboard.metals', 'Gold & Silver Rates')}
           </h3>
           <div className="flex items-center gap-1.5">
-            <span className="text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold px-1.5 py-0.5 rounded uppercase">
-              MCX Spot
+            <span className="text-[9px] bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold px-1.5 py-0.5 rounded uppercase" title="International Spot (before import duty, 3% GST & making charges)">
+              Global Spot
             </span>
+            {metals?.source && (
+              <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                metals.source === 'live'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                  : metals.source === 'fallback'
+                    ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
+                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
+              }`}>
+                {metals.source === 'live' ? 'Live' : metals.source === 'fallback' ? 'Fallback' : 'Cached'}
+              </span>
+            )}
             <button
               onClick={refreshMetals}
               disabled={refreshingMetals}
@@ -251,6 +263,19 @@ const FuelMetalWidget = () => {
               {renderTrend(metals?.silverChange)}
             </div>
           </div>
+        </div>
+
+        <div className="mt-2 pt-1.5 border-t border-border/40 flex flex-wrap items-center justify-between gap-1 text-[10px] text-muted-foreground">
+          <span>
+            {isHi ? 'एक्स-ड्यूटी व GST · 22K गणना (22/24)' : 'Ex-duty & 3% GST · 22K derived'}
+          </span>
+          <span>
+            {metals?.priceDate
+              ? `Date: ${metals.priceDate}`
+              : (metals?.fetchedAt || metals?.updatedAt)
+                ? `Updated: ${new Date(metals.fetchedAt || metals.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
+                : ''}
+          </span>
         </div>
       </div>
     </div>

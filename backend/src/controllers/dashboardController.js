@@ -295,20 +295,23 @@ exports.getMandiRates = asyncHandler(async (req, res) => {
 });
 
 
-// 3. Get Metal Rates
+// 3. Get Metal Rates (Global Spot XAU/XAG -> INR/g with 12h cache)
 exports.getMetalRates = asyncHandler(async (req, res) => {
   const { refresh } = req.query;
-  let rates = null;
+  const cached = await MetalRates.findOne().sort({ updatedAt: -1 }).lean();
+  const isStale = !cached || (Date.now() - new Date(cached.fetchedAt || cached.updatedAt).getTime()) > 12 * 60 * 60 * 1000;
 
-  if (refresh === 'true') {
+  let rates = null;
+  if (refresh === 'true' || isStale) {
     const MetalService = require('../services/MetalService');
     rates = await MetalService.refreshMetalRates();
   } else {
-    rates = await MetalRates.findOne().sort({ updatedAt: -1 });
-    if (!rates) {
-      const MetalService = require('../services/MetalService');
-      rates = await MetalService.refreshMetalRates();
-    }
+    rates = {
+      ...cached,
+      priceDate: cached.priceDate ?? null,
+      fetchedAt: cached.fetchedAt || cached.updatedAt,
+      source: 'cache',
+    };
   }
 
   res.status(200).json(rates);
