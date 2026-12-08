@@ -3,7 +3,7 @@ const router = express.Router();
 const FuelService = require('../services/FuelService');
 const FuelCityCache = require('../models/FuelCityCache');
 const auth = require('../middleware/auth');
-const authorize = require('../middleware/role');
+const authorize = require('../middleware/authorize');
 
 // GET /api/fuel?district=Gonda&state=Uttar%20Pradesh
 router.get('/', async (req, res) => {
