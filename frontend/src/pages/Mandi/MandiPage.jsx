@@ -495,6 +495,7 @@ const MandiPage = () => {
                             <p className="font-bold text-foreground text-xs sm:text-sm leading-tight">{item.cropName}</p>
                             {item.date && (
                               <p className="text-[10px] text-muted-foreground">
+                                {isHi ? 'दर्ज: ' : 'Reported: '}
                                 {new Date(item.date).toLocaleDateString(isHi ? 'hi-IN' : 'en-IN', { day: '2-digit', month: 'short' })}
                               </p>
                             )}
