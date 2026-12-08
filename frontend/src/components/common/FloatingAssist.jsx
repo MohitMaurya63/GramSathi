@@ -32,9 +32,7 @@ const FloatingAssist = () => {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [open]);
 
-  if (location.pathname === '/ai-assistant') return null;
-
-  const actions = [
+  const allActions = [
     {
       to: '/ai-assistant',
       label: isHi ? 'AI ग्राम साथी' : 'AI Gram Sathi',
@@ -64,6 +62,8 @@ const FloatingAssist = () => {
       color: 'text-violet-600 bg-violet-500/10 dark:text-violet-400',
     },
   ];
+
+  const actions = allActions.filter((item) => item.to !== location.pathname);
 
   return (
     <div
