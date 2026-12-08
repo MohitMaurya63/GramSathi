@@ -245,7 +245,7 @@ const FuelMetalWidget = () => {
                     ? 'bg-amber-500/15 text-amber-700 dark:text-amber-400'
                     : 'bg-sky-500/15 text-sky-700 dark:text-sky-400'
               }`}>
-                {metals.source === 'live' ? 'Live' : metals.source === 'fallback' ? 'Fallback' : 'Cached'}
+                {metals.source === 'live' ? 'EOD' : metals.source === 'fallback' ? 'Fallback' : 'Cached'}
               </span>
             )}
             <button

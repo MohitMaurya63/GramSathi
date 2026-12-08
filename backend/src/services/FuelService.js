@@ -107,7 +107,7 @@ async function fetchFromIndianApi(rateCity) {
     throw new Error(`No petrol/diesel prices found in IndianAPI response for ${rateCity}`);
   }
 
-  return { petrol, diesel, priceDate };
+  return { petrol, diesel, priceDate, petrolJson, dieselJson };
 }
 
 function formatFuelResponse({ enabled = true, requestedDistrict, rateCity, isFallbackCity, doc, source }) {
@@ -125,30 +125,67 @@ function formatFuelResponse({ enabled = true, requestedDistrict, rateCity, isFal
   };
 }
 
+async function cacheOtherEnabledCities(enabledMap, currentRateCityKey, petrolJson, dieselJson, cycleKey, fetchedAt) {
+  if (!enabledMap || typeof enabledMap !== 'object') return;
+  const enabledDistricts = Object.values(enabledMap).flat().filter(Boolean);
+  const uniqueOtherRateCities = Array.from(
+    new Set(enabledDistricts.map((d) => resolveUpDistrictCity(d).rateCity))
+  ).filter((c) => c.toLowerCase() !== currentRateCityKey);
+
+  if (uniqueOtherRateCities.length === 0) return;
+
+  await Promise.all(
+    uniqueOtherRateCities.map((otherCity) => {
+      const p = parseIndianApiPayload(petrolJson, otherCity);
+      const d = parseIndianApiPayload(dieselJson, otherCity);
+      const petrol = p.petrol;
+      const diesel = d.diesel ?? d.petrol;
+      if (petrol === null && diesel === null) return Promise.resolve();
+      const key = otherCity.toLowerCase();
+      return FuelCityCache.findOneAndUpdate(
+        { rateCityKey: key },
+        {
+          $set: {
+            rateCityKey: key,
+            rateCity: otherCity,
+            petrol,
+            diesel,
+            unit: 'INR/L',
+            priceDate: p.priceDate || d.priceDate || null,
+            fetchedAt,
+            cycleKey,
+          },
+        },
+        { upsert: true, new: true, lean: true }
+      ).catch(() => null);
+    })
+  );
+}
+
 async function isDistrictFuelEnabled(requestedDistrict, requestedState = '') {
   const cfg = await SystemConfig.findOne({ key: 'fuelEnabledDistricts' }).lean();
   const map = cfg?.value;
-  if (!map || typeof map !== 'object') return false;
+  if (!map || typeof map !== 'object') return { enabled: false, map: null };
 
   const targetDist = String(requestedDistrict || '').trim().toLowerCase();
-  if (!targetDist) return false;
+  if (!targetDist) return { enabled: false, map };
 
   const targetState = String(requestedState || '').trim().toLowerCase();
   for (const [stateName, districts] of Object.entries(map)) {
     if (!Array.isArray(districts) || districts.length === 0) continue;
     if (targetState && stateName.trim().toLowerCase() !== targetState) continue;
     if (districts.some((d) => String(d || '').trim().toLowerCase() === targetDist)) {
-      return true;
+      return { enabled: true, map };
     }
   }
-  return false;
+  return { enabled: false, map };
 }
 
 async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { state = '', now = new Date() } = {}) {
   const cleanDistrict = String(requestedDistrict || '').trim() || 'Lucknow';
 
   // Default OFF everywhere: only fetch/return rates for districts enabled by SuperAdmin
-  const enabled = await isDistrictFuelEnabled(cleanDistrict, state);
+  const { enabled, map: enabledMap } = await isDistrictFuelEnabled(cleanDistrict, state);
   if (!enabled) {
     return formatFuelResponse({
       enabled: false,
@@ -200,6 +237,8 @@ async function getDistrictFuelPrice(requestedDistrict = 'Lucknow', { state = '',
           },
           { upsert: true, new: true, lean: true }
         );
+        // Opportunistically cache other enabled UP districts from the same API payload (0 extra calls)
+        await cacheOtherEnabledCities(enabledMap, rateCityKey, live.petrolJson, live.dieselJson, cycleKey, fetchedAt);
         return { doc: saved, source: 'live' };
       } catch (err) {
         if (existing) {
