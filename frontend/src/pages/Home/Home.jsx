@@ -546,7 +546,7 @@ const Home = () => {
           <Link to="/village-directory" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-400 text-xs font-bold transition-colors">
             <Store className="w-3.5 h-3.5" /> {isHi ? 'गाँव डायरेक्टरी' : 'Village Directory'}
           </Link>
-          <Link to="/nearby" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 text-xs font-bold transition-colors">
+          <Link to="/nearby-services" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 text-xs font-bold transition-colors">
             <MapPin className="w-3.5 h-3.5" /> {isHi ? 'आस-पास मैप' : 'Nearby Map'}
           </Link>
           <Link to="/lost-found" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-colors">

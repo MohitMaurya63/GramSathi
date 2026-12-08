@@ -13,6 +13,8 @@ const Booking = require('../src/models/Booking');
 const EmergencyContact = require('../src/models/EmergencyContact');
 const LocalJob = require('../src/models/LocalJob');
 const MarketplaceListing = require('../src/models/MarketplaceListing');
+const LostFound = require('../src/models/LostFound');
+const BusinessListing = require('../src/models/BusinessListing');
 
 const DEFAULT_PASS = 'GramSathi@123';
 
@@ -615,6 +617,88 @@ async function run() {
         sellerName: 'Ramkripal Verma',
         contactPhone: '9839000013',
         description: 'Healthy Murrah buffalo with calf, vaccinated and good milking record.'
+      }
+    ]);
+  }
+
+  if ((await LostFound.countDocuments()) === 0) {
+    await LostFound.insertMany([
+      {
+        user: citizen._id,
+        type: 'lost',
+        title: 'Aadhaar & Bank Passbook Blue Folder',
+        description: 'Paraspur Bazar se Andupur aate samay chauraha ke paas blue plastic folder gir gaya hai.',
+        category: 'Documents',
+        location: 'Paraspur Bazar, Gonda',
+        date: new Date(),
+        contactName: citizen.name,
+        contactNumber: citizen.mobile,
+        status: 'active'
+      },
+      {
+        user: provider._id,
+        type: 'found',
+        title: 'Hero Splendor Bike Key (Red Keychain)',
+        description: 'Andupur Primary School ke bahar subah ek bike ki chabi mili hai.',
+        category: 'Keys / Vehicle',
+        location: 'Near Primary School, Andupur',
+        date: new Date(),
+        contactName: provider.name,
+        contactNumber: provider.mobile,
+        status: 'active'
+      }
+    ]);
+  }
+
+  if ((await BusinessListing.countDocuments()) === 0) {
+    await BusinessListing.insertMany([
+      {
+        businessName: 'Tiwari Krishi Kendra & Beej Bhandar',
+        category: 'Seeds & Fertilizer',
+        phone: '9839000121',
+        ownerName: 'Vinod Kumar Tiwari',
+        village: 'Andupur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        description: 'Certified wheat/paddy seeds, Urea, DAP, Zinc & genuine pesticides at govt rates.',
+        userId: provider._id,
+        isActive: true
+      },
+      {
+        businessName: 'Maurya Jan Aushadhi & Medical Store',
+        category: 'Medical / Pharmacy',
+        phone: '9839000122',
+        ownerName: 'Dr. Ramesh Maurya',
+        village: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        description: 'Generic & branded medicines, BP/sugar checkup & first-aid available daily 8 AM - 9 PM.',
+        userId: provider._id,
+        isActive: true
+      },
+      {
+        businessName: 'Jan Seva Kendra & CSC Andupur',
+        category: 'CSC / Online Services',
+        phone: '9839000009',
+        ownerName: csc.name,
+        village: 'Andupur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        description: 'Aadhaar update, Ration card, PM-KISAN eKYC, Income/Caste/Domicile certificates & banking.',
+        userId: csc._id,
+        isActive: true
+      },
+      {
+        businessName: 'Shahi Tractor & Diesel Pump Repair',
+        category: 'Repair & Workshop',
+        phone: '9839000124',
+        ownerName: 'Harishankar Vishwakarma',
+        village: 'Paraspur',
+        district: 'Gonda',
+        state: 'Uttar Pradesh',
+        description: 'Tractor engine servicing, rotavator blade welding & submersible motor winding.',
+        userId: provider._id,
+        isActive: true
       }
     ]);
   }

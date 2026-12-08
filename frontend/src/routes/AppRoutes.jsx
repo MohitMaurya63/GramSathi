@@ -113,6 +113,7 @@ const AppRoutes = () => {
           <Route path="lost-found" element={<LostFoundList />} />
           <Route path="emergency" element={<EmergencyContacts />} />
           <Route path="nearby-services" element={<NearbyServices />} />
+          <Route path="nearby" element={<NearbyServices />} />
           <Route path="location-availability" element={<LocationAvailability />} />
 
           {/* Compact Help & Support (consolidates About, FAQ, Contact) */}
