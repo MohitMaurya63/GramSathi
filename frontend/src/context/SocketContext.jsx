@@ -16,7 +16,9 @@ export const SocketProvider = ({ children }) => {
     // Only connect if the user is authenticated
     if (user && user.userId) {
       // Connect to the backend socket server
-      const newSocket = io(import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:5000', {
+      const apiBase = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
+      const socketUrl = apiBase.replace(/\/api\/?$/, '');
+      const newSocket = io(socketUrl, {
         transports: ['websocket'],
       });
 

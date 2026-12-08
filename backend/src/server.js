@@ -28,8 +28,6 @@ app.set('io', io);
 
 require('./sockets/socket')(io);
 
-require('./sockets/socket')(io);
-
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });

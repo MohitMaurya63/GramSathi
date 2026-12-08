@@ -26,8 +26,8 @@ app.use(helmet({
       scriptSrc: ["'self'", "'unsafe-inline'"], // Allow inline for some client frameworks
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
-      imgSrc: ["'self'", "data:", "blob:", "http://localhost:5000", "https://res.cloudinary.com", "http://maps.google.com"],
-      connectSrc: ["'self'", "https://maps.googleapis.com"]
+      imgSrc: ["'self'", "data:", "blob:", "http://localhost:5000", "https://res.cloudinary.com", "https://maps.google.com", "http://maps.google.com", "https:"],
+      connectSrc: ["'self'", "https://maps.googleapis.com", "https:", "wss:"]
     }
   },
   crossOriginEmbedderPolicy: false, // Allows Cloudinary/Google maps images
@@ -36,25 +36,30 @@ app.use(helmet({
 app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
-// Strict CORS to prevent CSRF
+// Strict CORS to prevent CSRF (supports FRONTEND_URL, CLIENT_URL, comma-separated origins, and Vercel previews)
 const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174'];
-if (process.env.FRONTEND_URL) {
-  const cleanUrl = process.env.FRONTEND_URL.replace(/\/$/, '');
-  allowedOrigins.push(cleanUrl);
-  allowedOrigins.push(`${cleanUrl}/`);
+const envOriginSources = [process.env.FRONTEND_URL, process.env.CLIENT_URL].filter(Boolean);
+for (const rawList of envOriginSources) {
+  for (const item of rawList.split(',')) {
+    const cleanUrl = item.trim().replace(/\/$/, '');
+    if (cleanUrl && !allowedOrigins.includes(cleanUrl)) {
+      allowedOrigins.push(cleanUrl);
+    }
+  }
 }
 
 app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (like mobile apps or curl requests)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.indexOf(origin) !== -1) {
+    const normalized = origin.replace(/\/$/, '');
+    const isAllowedVercel = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(normalized);
+    if (allowedOrigins.includes(normalized) || isAllowedVercel) {
       return callback(null, true);
-    } else {
-      return callback(new Error('Not allowed by CORS'));
     }
+    return callback(new Error('Not allowed by CORS'));
   },
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
   optionsSuccessStatus: 200
