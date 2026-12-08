@@ -164,22 +164,34 @@ const NearbyServices = () => {
       <div className="flex flex-col lg:flex-row gap-3 items-stretch">
           {/* Sidebar List */}
           <div className="w-full lg:w-1/3 flex flex-col gap-2.5 lg:h-[calc(100vh-12rem)]">
-            {/* Filters */}
-            <div className="flex flex-wrap gap-1.5">
-              {filters.map(f => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => handleFilterChange(f)}
-                  className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer ${
-                    activeFilter === f
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-card text-foreground border-border hover:border-emerald-500/50'
-                  }`}
-                >
-                  {getCategoryLabel(f)}
-                </button>
-              ))}
+            {/* Compact 1-Row Category Filter */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleFilterChange('All')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer shrink-0 ${
+                  activeFilter === 'All'
+                  ? 'bg-emerald-600 text-white border-emerald-600'
+                  : 'bg-card text-foreground border-border hover:border-emerald-500/50'
+                }`}
+              >
+                {getCategoryLabel('All')}
+              </button>
+              <select
+                value={activeFilter}
+                onChange={(e) => handleFilterChange(e.target.value)}
+                aria-label="Filter by service category"
+                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-card text-foreground border border-border focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
+              >
+                <option value="All">
+                  {isHi ? `सभी सेवाएं (${filters.length - 1})` : `All Services (${filters.length - 1})`}
+                </option>
+                {filters.filter((f) => f !== 'All').map((f) => (
+                  <option key={f} value={f}>
+                    {getCategoryLabel(f)}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {expandedRadius && (
