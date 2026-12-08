@@ -103,15 +103,22 @@ const LocationSelector = ({
       setVillagesList([]);
       return;
     }
-    const fetchVillages = async () => {
+    const fetchVillages = async (retry = 0) => {
       try {
         setLoadingVillages(true);
         const params = new URLSearchParams({ district });
         if (state) params.set('state', state);
         if (block) params.set('block', block);
         const res = await api.get(`/locations/villages?${params.toString()}`);
-        setVillagesList(res.data?.data || []);
+        const list = res.data?.data || [];
+        if (list.length === 0 && retry < 1) {
+          return fetchVillages(retry + 1);
+        }
+        setVillagesList(list);
       } catch (err) {
+        if (retry < 1) {
+          return fetchVillages(retry + 1);
+        }
         console.error('Failed to fetch villages:', err);
         setVillagesList([]);
       } finally {

@@ -672,8 +672,20 @@ exports.getVillages = asyncHandler(async (req, res) => {
   }
 
   const { villagesByBlock, allVillages } = await fetchDistrictPostOffices(district, state);
-  const villages = block && villagesByBlock[block] ? villagesByBlock[block] : allVillages;
-  res.status(200).json({ data: villages });
+  let villages = block && villagesByBlock[block] ? villagesByBlock[block] : allVillages;
+
+  if (!villages || villages.length === 0) {
+    try {
+      const User = require('../models/User');
+      const dbVillages = await User.distinct('village', {
+        district: new RegExp(`^${district}$`, 'i'),
+        village: { $nin: [null, ''] }
+      });
+      villages = dbVillages.filter(Boolean).sort();
+    } catch {}
+  }
+
+  res.status(200).json({ data: villages || [] });
 });
 
 // GET /api/locations/hierarchy (backward-compatible)
