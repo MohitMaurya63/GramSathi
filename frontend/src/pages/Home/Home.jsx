@@ -564,7 +564,7 @@ const Home = () => {
               {panchayatSnapshot.notices.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">{isHi ? 'कोई नई सूचना नहीं' : 'No recent notices'}</p>
               ) : panchayatSnapshot.notices.map((n) => (
-                <Link key={n._id} to="/panchayat?tab=notices" className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground hover:text-emerald-600">
+                <Link key={n._id} to={`/panchayat?tab=notices&noticeId=${n._id}`} className="flex items-center gap-1.5 text-[11px] font-semibold text-foreground hover:text-emerald-600">
                   {n.imageUrl && (
                     <img src={n.imageUrl} alt={n.title} className="w-6 h-6 rounded object-cover border border-border shrink-0" />
                   )}

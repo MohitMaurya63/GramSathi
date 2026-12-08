@@ -153,6 +153,11 @@ const PanchayatHub = () => {
         setLoadingNotices(true);
         const list = await fetchWithFallback('/complaints/notices');
         setNotices(list);
+        const targetNoticeId = searchParams.get('noticeId');
+        if (targetNoticeId) {
+          const found = list.find((n) => String(n._id) === String(targetNoticeId));
+          if (found) setSelectedNotice(found);
+        }
         if (list.length > 0) localStorage.setItem(NOTICE_CACHE_KEY, JSON.stringify(list));
       } catch {
         try {
