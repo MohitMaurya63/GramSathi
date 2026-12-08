@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import MapViewer from '../../components/common/MapViewer';
-import { MapPin, Navigation, Loader2 } from 'lucide-react';
+import { MapPin, Navigation, Loader2, Search, ChevronDown, Check } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +19,19 @@ const NearbyServices = () => {
   const [expandedRadius, setExpandedRadius] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [dropdownSearch, setDropdownSearch] = useState('');
+  const dropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
 
   // Request location (falls back to default district center if GPS denied/unavailable)
   const getUserLocation = () => {
@@ -164,11 +177,14 @@ const NearbyServices = () => {
       <div className="flex flex-col lg:flex-row gap-3 items-stretch">
           {/* Sidebar List */}
           <div className="w-full lg:w-1/3 flex flex-col gap-2.5 lg:h-[calc(100vh-12rem)]">
-            {/* Compact 1-Row Category Filter */}
+            {/* Compact 1-Row Searchable Category Dropdown */}
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleFilterChange('All')}
+                onClick={() => {
+                  handleFilterChange('All');
+                  setDropdownOpen(false);
+                }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors border cursor-pointer shrink-0 ${
                   activeFilter === 'All'
                   ? 'bg-emerald-600 text-white border-emerald-600'
@@ -177,21 +193,81 @@ const NearbyServices = () => {
               >
                 {getCategoryLabel('All')}
               </button>
-              <select
-                value={activeFilter}
-                onChange={(e) => handleFilterChange(e.target.value)}
-                aria-label="Filter by service category"
-                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs font-bold bg-card text-foreground border border-border focus:outline-none focus:ring-2 focus:ring-emerald-500/30 cursor-pointer"
-              >
-                <option value="All">
-                  {isHi ? `सभी सेवाएं (${filters.length - 1})` : `All Services (${filters.length - 1})`}
-                </option>
-                {filters.filter((f) => f !== 'All').map((f) => (
-                  <option key={f} value={f}>
-                    {getCategoryLabel(f)}
-                  </option>
-                ))}
-              </select>
+
+              <div ref={dropdownRef} className="relative flex-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDropdownOpen((prev) => !prev);
+                    setDropdownSearch('');
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl text-xs font-bold bg-card text-foreground border border-border hover:border-emerald-500/50 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="truncate">
+                    {activeFilter === 'All'
+                      ? (isHi ? `सभी सेवाएं (${filters.length - 1})` : `All Services (${filters.length - 1})`)
+                      : getCategoryLabel(activeFilter)}
+                  </span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-muted-foreground shrink-0 transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {dropdownOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-card border border-border rounded-xl shadow-xl overflow-hidden">
+                    <div className="p-2 border-b border-border/60 relative">
+                      <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-4 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        autoFocus
+                        value={dropdownSearch}
+                        onChange={(e) => setDropdownSearch(e.target.value)}
+                        placeholder={isHi ? 'सेवा खोजें...' : 'Search service...'}
+                        className="w-full pl-7 pr-2.5 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                      />
+                    </div>
+                    <div className="max-h-56 overflow-y-auto thin-scrollbar p-1">
+                      {filters
+                        .filter((f) => {
+                          const q = dropdownSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return f.toLowerCase().includes(q) || getCategoryLabel(f).toLowerCase().includes(q);
+                        })
+                        .map((f) => {
+                          const selected = activeFilter === f;
+                          return (
+                            <button
+                              key={f}
+                              type="button"
+                              onClick={() => {
+                                handleFilterChange(f);
+                                setDropdownOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                selected
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'text-foreground hover:bg-accent'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {f === 'All'
+                                  ? (isHi ? `सभी सेवाएं (${filters.length - 1})` : `All Services (${filters.length - 1})`)
+                                  : getCategoryLabel(f)}
+                              </span>
+                              {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      {filters.filter((f) => {
+                        const q = dropdownSearch.trim().toLowerCase();
+                        return !q || f.toLowerCase().includes(q) || getCategoryLabel(f).toLowerCase().includes(q);
+                      }).length === 0 && (
+                        <div className="py-3 text-center text-[11px] text-muted-foreground">
+                          {isHi ? 'कोई सेवा नहीं मिली' : 'No matching service'}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             {expandedRadius && (
