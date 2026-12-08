@@ -537,6 +537,27 @@ const Home = () => {
       {/* 8. Official Govt Quick Portals */}
       <QuickServices />
 
+      {/* 8B. Village Essentials Compact Strip */}
+      <div className="bg-card rounded-2xl border border-border px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">
+          {isHi ? 'गाँव की अन्य उपयोगी सेवाएं:' : 'Village Essentials:'}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/village-directory" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-400 text-xs font-bold transition-colors">
+            <Store className="w-3.5 h-3.5" /> {isHi ? 'गाँव डायरेक्टरी' : 'Village Directory'}
+          </Link>
+          <Link to="/nearby" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 text-xs font-bold transition-colors">
+            <MapPin className="w-3.5 h-3.5" /> {isHi ? 'आस-पास मैप' : 'Nearby Map'}
+          </Link>
+          <Link to="/lost-found" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-colors">
+            <Search className="w-3.5 h-3.5" /> {isHi ? 'खोया-पाया' : 'Lost & Found'}
+          </Link>
+          <Link to="/livestock-marketplace" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-bold transition-colors">
+            <Sprout className="w-3.5 h-3.5" /> {isHi ? 'पशु बाज़ार' : 'Pashu Bazaar'}
+          </Link>
+        </div>
+      </div>
+
       {/* 9. Emergency Hotlines */}
       <EmergencyWidget />
 
