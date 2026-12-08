@@ -537,26 +537,74 @@ const Home = () => {
       {/* 8. Official Govt Quick Portals */}
       <QuickServices />
 
-      {/* 8B. Village Essentials Compact Strip */}
-      <div className="bg-card rounded-2xl border border-border px-3.5 py-2.5 shadow-xs flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold uppercase tracking-wide text-muted-foreground">
-          {isHi ? 'गाँव की अन्य उपयोगी सेवाएं:' : 'Village Essentials:'}
-        </span>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to="/village-directory" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/10 hover:bg-orange-500/20 text-orange-700 dark:text-orange-400 text-xs font-bold transition-colors">
-            <Store className="w-3.5 h-3.5" /> {isHi ? 'गाँव डायरेक्टरी' : 'Village Directory'}
+      {/* 8B. Village Essentials Section */}
+      <section className="bg-card rounded-2xl border border-border shadow-xs p-3.5">
+        <header className="flex items-center justify-between pb-2 mb-2.5 border-b border-border/60">
+          <div>
+            <h3 className="text-xs font-extrabold text-foreground uppercase tracking-wide flex items-center gap-1.5">
+              <Store className="w-3.5 h-3.5 text-orange-500" />
+              {isHi ? 'गाँव की आवश्यक सेवाएं' : 'Village Essentials'}
+            </h3>
+            <p className="text-[10px] text-muted-foreground">
+              {isHi ? 'स्थानीय दुकानें, आस-पास मैप, खोया-पाया और पशु बाज़ार' : 'Local directory, nearby services map, lost & found, and cattle market'}
+            </p>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <Link
+            to="/village-directory"
+            className="group flex items-center gap-2.5 p-2.5 bg-slate-50/80 hover:bg-accent dark:bg-slate-900/40 border border-border/60 hover:border-orange-400/50 rounded-xl transition-all active:scale-95"
+          >
+            <div className="w-8 h-8 rounded-full bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Store className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-foreground truncate">{isHi ? 'गाँव डायरेक्टरी' : 'Village Directory'}</div>
+              <div className="text-[10px] text-muted-foreground truncate">{isHi ? 'दुकानें, CSC व डॉक्टर' : 'Shops, CSC & doctors'}</div>
+            </div>
           </Link>
-          <Link to="/nearby-services" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-400 text-xs font-bold transition-colors">
-            <MapPin className="w-3.5 h-3.5" /> {isHi ? 'आस-पास मैप' : 'Nearby Map'}
+
+          <Link
+            to="/nearby-services"
+            className="group flex items-center gap-2.5 p-2.5 bg-slate-50/80 hover:bg-accent dark:bg-slate-900/40 border border-border/60 hover:border-sky-400/50 rounded-xl transition-all active:scale-95"
+          >
+            <div className="w-8 h-8 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <MapPin className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-foreground truncate">{isHi ? 'आस-पास मैप' : 'Nearby Map'}</div>
+              <div className="text-[10px] text-muted-foreground truncate">{isHi ? 'नजदीकी सेवाएं देखें' : 'Find providers on map'}</div>
+            </div>
           </Link>
-          <Link to="/lost-found" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 text-xs font-bold transition-colors">
-            <Search className="w-3.5 h-3.5" /> {isHi ? 'खोया-पाया' : 'Lost & Found'}
+
+          <Link
+            to="/lost-found"
+            className="group flex items-center gap-2.5 p-2.5 bg-slate-50/80 hover:bg-accent dark:bg-slate-900/40 border border-border/60 hover:border-amber-400/50 rounded-xl transition-all active:scale-95"
+          >
+            <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Search className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-foreground truncate">{isHi ? 'खोया-पाया' : 'Lost & Found'}</div>
+              <div className="text-[10px] text-muted-foreground truncate">{isHi ? 'सूचना दर्ज या खोजें' : 'Report or recover items'}</div>
+            </div>
           </Link>
-          <Link to="/livestock-marketplace" className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-bold transition-colors">
-            <Sprout className="w-3.5 h-3.5" /> {isHi ? 'पशु बाज़ार' : 'Pashu Bazaar'}
+
+          <Link
+            to="/livestock-marketplace"
+            className="group flex items-center gap-2.5 p-2.5 bg-slate-50/80 hover:bg-accent dark:bg-slate-900/40 border border-border/60 hover:border-emerald-400/50 rounded-xl transition-all active:scale-95"
+          >
+            <div className="w-8 h-8 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Sprout className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-foreground truncate">{isHi ? 'पशु बाज़ार' : 'Pashu Bazaar'}</div>
+              <div className="text-[10px] text-muted-foreground truncate">{isHi ? 'गाय, भैंस खरीदें-बेचें' : 'Buy & sell cattle'}</div>
+            </div>
           </Link>
         </div>
-      </div>
+      </section>
 
       {/* 9. Emergency Hotlines */}
       <EmergencyWidget />
