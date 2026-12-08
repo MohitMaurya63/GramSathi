@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingBag, MapPin } from 'lucide-react';
+import { ShoppingBag, MapPin, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import api from '../../api/axios';
+
+const PER_PAGE = 3;
 
 const DEFAULT_MARKET_IMAGES = [
   'https://images.unsplash.com/photo-1574323347407-f5e1ad6d020b?auto=format&fit=crop&w=600&q=85',
@@ -15,12 +17,13 @@ const LocalMarketplace = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [brokenImages, setBrokenImages] = useState({});
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     const fetchListings = async () => {
       try {
         setLoading(true);
-        const response = await api.get('/marketplace?limit=6');
+        const response = await api.get('/marketplace?limit=12');
         let data = [];
 
         if (response.data) {
@@ -103,7 +106,7 @@ const LocalMarketplace = () => {
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {items.slice(0, 6).map((item, idx) => (
+            {items.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((item, idx) => (
               <Link
                 key={idx}
                 to="/marketplace"
@@ -147,11 +150,31 @@ const LocalMarketplace = () => {
         )}
       </div>
 
-      {/* ── Footer ── */}
-      <footer className="pt-2 text-center border-t border-border/40 mt-3 shrink-0">
-        <Link to="/marketplace" className="text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1">
-          {t('dashboard.seeMore', 'Browse All Marketplace Products')} →
-        </Link>
+      {/* ── Footer Pagination ── */}
+      <footer className="pt-2 border-t border-border/40 mt-3 shrink-0 flex items-center justify-between">
+        <span className="text-[10px] font-bold text-muted-foreground">
+          {items.length > 0 ? `${page + 1} / ${Math.max(1, Math.ceil(items.length / PER_PAGE))}` : '0 / 0'}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0}
+            aria-label="Previous marketplace items"
+            className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-accent text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((p) => (p + 1 < Math.ceil(items.length / PER_PAGE) ? p + 1 : p))}
+            disabled={page + 1 >= Math.ceil(items.length / PER_PAGE)}
+            aria-label="Next marketplace items"
+            className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-accent text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </footer>
     </div>
   );

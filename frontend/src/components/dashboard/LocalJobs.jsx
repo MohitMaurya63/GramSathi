@@ -1,19 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Briefcase } from 'lucide-react';
+import { Briefcase, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import api from '../../api/axios';
+
+const PER_PAGE = 3;
 
 const LocalJobs = () => {
   const { t } = useTranslation();
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(0);
 
   useEffect(() => {
     const fetchJobs = async () => {
       try {
         setLoading(true);
-        const response = await api.get('/jobs?limit=5');
+        const response = await api.get('/jobs?limit=12');
         let data = [];
         if (response.data) {
           data = Array.isArray(response.data)
@@ -84,7 +87,7 @@ const LocalJobs = () => {
             <p className="text-xs font-semibold">No live job openings posted yet</p>
           </div>
         ) : (
-          jobs.slice(0, 5).map((job, idx) => (
+          jobs.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map((job, idx) => (
             <Link
               key={idx}
               to="/jobs"
@@ -122,11 +125,31 @@ const LocalJobs = () => {
         )}
       </div>
       
-      {/* ── Footer ── */}
-      <footer className="pt-2 text-center border-t border-border/40 mt-3 shrink-0">
-        <Link to="/jobs" className="text-xs font-bold text-primary hover:underline flex items-center justify-center gap-1">
-          {t('dashboard.seeMore', 'Explore All Local Jobs')} →
-        </Link>
+      {/* ── Footer Pagination ── */}
+      <footer className="pt-2 border-t border-border/40 mt-3 shrink-0 flex items-center justify-between">
+        <span className="text-[10px] font-bold text-muted-foreground">
+          {jobs.length > 0 ? `${page + 1} / ${Math.max(1, Math.ceil(jobs.length / PER_PAGE))}` : '0 / 0'}
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0}
+            aria-label="Previous jobs"
+            className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-accent text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((p) => (p + 1 < Math.ceil(jobs.length / PER_PAGE) ? p + 1 : p))}
+            disabled={page + 1 >= Math.ceil(jobs.length / PER_PAGE)}
+            aria-label="Next jobs"
+            className="p-1.5 rounded-lg border border-border bg-secondary/60 hover:bg-accent text-foreground disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </footer>
     </div>
   );
