@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PaginationBar from '../../components/common/PaginationBar';
 import NotificationDropdown from '../../components/common/NotificationDropdown';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 import { useTheme } from '../../components/ThemeProvider';
@@ -136,11 +137,15 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [certApps, setCertApps] = useState([]);
   const [certNotes, setCertNotes] = useState({});
   const [updatingCertId, setUpdatingCertId] = useState(null);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
 
   const loadPanel = useCallback(async () => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', '25');
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (wardFilter !== 'all') params.set('ward', wardFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
@@ -152,6 +157,7 @@ const PanchayatPanel = ({ standalone = false }) => {
       setStats(res.data?.stats || { total: 0, submitted: 0, inProgress: 0, resolved: 0 });
       const list = res.data?.data || [];
       setComplaints(list);
+      setPagination(res.data?.pagination || { page: 1, totalPages: 1, total: list.length });
       setNotices(res.data?.notices || []);
       setMembers(res.data?.members || []);
 
@@ -192,7 +198,7 @@ const PanchayatPanel = ({ standalone = false }) => {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, wardFilter, searchQuery]);
+  }, [statusFilter, wardFilter, searchQuery, page]);
 
   useEffect(() => {
     document.title = isHi ? 'ग्राम प्रधान व पंचायत पैनल | ग्राम साथी' : 'Gram Pradhan Panel | GramSathi';
@@ -731,6 +737,13 @@ const PanchayatPanel = ({ standalone = false }) => {
                       )}
                     </div>
                   ))}
+                  <PaginationBar
+                    page={pagination.page || page}
+                    totalPages={pagination.totalPages || 1}
+                    total={pagination.total ?? complaints.length}
+                    onPageChange={(next) => setPage(next)}
+                    isHi={isHi}
+                  />
                 </div>
               )}
             </div>

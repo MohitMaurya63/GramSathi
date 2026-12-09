@@ -8,6 +8,7 @@ import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PaginationBar from '../../components/common/PaginationBar';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const BlockPanel = ({ standalone = true }) => {
@@ -57,6 +58,8 @@ const BlockPanel = ({ standalone = true }) => {
   const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
   const [savingInspection, setSavingInspection] = useState(false);
   const [escalatedOnly, setEscalatedOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [notices, setNotices] = useState([]);
   const defaultExpiry = () => {
     const d = new Date();
@@ -75,7 +78,7 @@ const BlockPanel = ({ standalone = true }) => {
     try {
       setLoading(true);
       const [res, cscRes, insRes] = await Promise.all([
-        api.get('/complaints/block-overview'),
+        api.get(`/complaints/block-overview?page=${page}&limit=25`),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
         api.get('/complaints/inspections').catch(() => ({ data: { data: [] } })),
       ]);
@@ -89,6 +92,7 @@ const BlockPanel = ({ standalone = true }) => {
       setInspections(insRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
+      setPagination(res.data?.pagination || { page: 1, totalPages: 1, total: list.length });
       const r = {};
       list.forEach((c) => { r[c._id] = c.officerRemark || ''; });
       setRemarks(r);
@@ -98,7 +102,7 @@ const BlockPanel = ({ standalone = true }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     document.title = isHi ? 'ब्लॉक (BDO) पैनल | ग्राम साथी' : 'Block Officer (BDO) Panel | GramSathi';
@@ -367,6 +371,13 @@ const BlockPanel = ({ standalone = true }) => {
                 </div>
               </div>
             ))}
+            <PaginationBar
+              page={pagination.page || page}
+              totalPages={pagination.totalPages || 1}
+              total={pagination.total ?? complaints.length}
+              onPageChange={(next) => setPage(next)}
+              isHi={isHi}
+            />
           </div>
         );
       })()}

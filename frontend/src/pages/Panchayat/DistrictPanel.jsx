@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PaginationBar from '../../components/common/PaginationBar';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const STATUS_BADGE = {
@@ -50,6 +51,8 @@ const DistrictPanel = ({ standalone = false }) => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [remarks, setRemarks] = useState({});
   const [updatingId, setUpdatingId] = useState(null);
   const [works, setWorks] = useState([]);
@@ -98,6 +101,8 @@ const DistrictPanel = ({ standalone = false }) => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', '25');
       if (villageFilter !== 'all') params.set('village', villageFilter);
       if (escalatedOnly) params.set('escalated', 'true');
       else if (statusFilter !== 'all') params.set('status', statusFilter);
@@ -120,6 +125,7 @@ const DistrictPanel = ({ standalone = false }) => {
       setCscApps(cscRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
+      setPagination(res.data?.pagination || { page: 1, totalPages: 1, total: list.length });
       setNotices(res.data?.notices || []);
       const r = {};
       list.forEach((c) => { r[c._id] = c.officerRemark || ''; });
@@ -129,7 +135,7 @@ const DistrictPanel = ({ standalone = false }) => {
     } finally {
       setLoading(false);
     }
-  }, [villageFilter, statusFilter, escalatedOnly, searchQuery]);
+  }, [villageFilter, statusFilter, escalatedOnly, searchQuery, page]);
 
   useEffect(() => {
     document.title = isHi ? 'ज़िला पंचायत मॉनिटर | ग्राम साथी' : 'District Panchayat Monitor | GramSathi';
@@ -501,6 +507,13 @@ const DistrictPanel = ({ standalone = false }) => {
                   </div>
                 </div>
               ))}
+              <PaginationBar
+                page={pagination.page || page}
+                totalPages={pagination.totalPages || 1}
+                total={pagination.total ?? complaints.length}
+                onPageChange={(next) => setPage(next)}
+                isHi={isHi}
+              />
             </div>
           )}
         </div>
@@ -759,6 +772,13 @@ const DistrictPanel = ({ standalone = false }) => {
                   </div>
                 </div>
               ))}
+              <PaginationBar
+                page={pagination.page || page}
+                totalPages={pagination.totalPages || 1}
+                total={pagination.total ?? complaints.length}
+                onPageChange={(next) => setPage(next)}
+                isHi={isHi}
+              />
             </div>
           )}
         </div>

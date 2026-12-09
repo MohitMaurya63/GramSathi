@@ -19,6 +19,11 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const escapeRegex = (s = '') => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const exactRx = (s = '') => new RegExp(`^${escapeRegex(s.trim())}$`, 'i');
+const parsePagination = (query = {}, defaultLimit = 25) => {
+  const page = Math.max(1, parseInt(query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(query.limit, 10) || defaultLimit));
+  return { page, limit, skip: (page - 1) * limit };
+};
 const activeNoticeFilter = () => ({
   isActive: true,
   $or: [{ expiryDate: { $exists: false } }, { expiryDate: null }, { expiryDate: { $gt: new Date() } }],
@@ -80,11 +85,16 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
     : null;
   const isAdminViewer = ['admin', 'super_admin'].includes(viewerRole);
 
-  const complaints = await PanchayatComplaint.find(query)
-    .populate('resolvedBy', 'name role')
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .lean();
+  const { page, limit, skip } = parsePagination(req.query, 25);
+  const [complaints, totalFiltered] = await Promise.all([
+    PanchayatComplaint.find(query)
+      .populate('resolvedBy', 'name role')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean(),
+    PanchayatComplaint.countDocuments(query),
+  ]);
 
   const eq = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase();
   const canViewPhone = (c) => {
@@ -105,7 +115,10 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
     return rest;
   });
 
-  res.status(200).json({ data: sanitized });
+  res.status(200).json({
+    data: sanitized,
+    pagination: { page, limit, total: totalFiltered, totalPages: Math.max(1, Math.ceil(totalFiltered / limit)) },
+  });
 }));
 
 // ==========================================
@@ -134,9 +147,10 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
     baseScope.state = exactRx(officer.state);
   }
 
+  const { page, limit, skip } = parsePagination(req.query, 25);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, districts, officers, notices, works] = await Promise.all([
-    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
+    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
@@ -188,6 +202,7 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
     districts,
     officers,
     data: complaints,
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     notices,
     works,
   });
@@ -229,10 +244,11 @@ router.get('/block-overview', auth, authorize('block_admin', 'district_admin', '
         $or: [{ block: exactRx(officer.block) }, { block: { $in: ['', null] } }, { block: { $exists: false } }],
       }
     : {};
+  const { page, limit, skip } = parsePagination(req.query, 25);
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, officers, works, notices] = await Promise.all([
-    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
+    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
@@ -283,6 +299,7 @@ router.get('/block-overview', auth, authorize('block_admin', 'district_admin', '
     officers,
     works,
     data: complaints,
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     notices,
   });
 }));
@@ -340,8 +357,10 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     ...(officer.role === 'district_admin' ? { district: exactRx(officer.district) } : {}),
   };
 
-  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, blocks, officers, notices, works] = await Promise.all([
-    PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).limit(100).lean(),
+  const { page, limit, skip } = parsePagination(req.query, 25);
+  const [complaintsRaw, totalFiltered, total, submitted, inProgress, resolved, escalatedCount, panchayats, blocks, officers, notices, works] = await Promise.all([
+    PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+    PanchayatComplaint.countDocuments(query),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
@@ -399,6 +418,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     blocks,
     officers,
     data: complaints,
+    pagination: { page, limit, total: totalFiltered, totalPages: Math.max(1, Math.ceil(totalFiltered / limit)) },
     notices,
     works,
   });
@@ -465,8 +485,10 @@ router.get('/my-panchayat', auth, authorize('ward_member', 'sachiv', 'panchayat_
       : {}),
   };
 
-  const [complaints, total, submitted, inProgress, resolved, members, notices] = await Promise.all([
-    PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).limit(100),
+  const { page, limit, skip } = parsePagination(req.query, 25);
+  const [complaints, totalFiltered, total, submitted, inProgress, resolved, members, notices] = await Promise.all([
+    PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).skip(skip).limit(limit),
+    PanchayatComplaint.countDocuments(query),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
@@ -481,6 +503,7 @@ router.get('/my-panchayat', auth, authorize('ward_member', 'sachiv', 'panchayat_
     stats: { total, submitted, inProgress, resolved },
     members,
     data: complaints,
+    pagination: { page, limit, total: totalFiltered, totalPages: Math.max(1, Math.ceil(totalFiltered / limit)) },
     notices,
   });
 }));

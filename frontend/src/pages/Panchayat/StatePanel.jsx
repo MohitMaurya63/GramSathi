@@ -9,6 +9,7 @@ import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import PaginationBar from '../../components/common/PaginationBar';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const StatePanel = ({ standalone = true }) => {
@@ -71,6 +72,8 @@ const StatePanel = ({ standalone = true }) => {
 
   // Complaint actions & overdue filter
   const [escalatedOnly, setEscalatedOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [remarks, setRemarks] = useState({});
   const [updatingId, setUpdatingId] = useState(null);
 
@@ -85,7 +88,7 @@ const StatePanel = ({ standalone = true }) => {
     try {
       setLoading(true);
       const [res, cscRes] = await Promise.all([
-        api.get('/complaints/state-overview'),
+        api.get(`/complaints/state-overview?page=${page}&limit=25`),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
       ]);
       const stateName = res.data?.officer?.state || '';
@@ -101,6 +104,7 @@ const StatePanel = ({ standalone = true }) => {
       setCscApps(cscRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
+      setPagination(res.data?.pagination || { page: 1, totalPages: 1, total: list.length });
       const r = {};
       list.forEach((c) => { r[c._id] = c.officerRemark || ''; });
       setRemarks(r);
@@ -110,7 +114,7 @@ const StatePanel = ({ standalone = true }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page]);
 
   useEffect(() => {
     document.title = isHi ? 'राज्य नोडल अधिकारी पैनल | ग्राम साथी' : 'State Nodal Panel | GramSathi';
@@ -376,6 +380,13 @@ const StatePanel = ({ standalone = true }) => {
                 </div>
               </div>
             ))}
+            <PaginationBar
+              page={pagination.page || page}
+              totalPages={pagination.totalPages || 1}
+              total={pagination.total ?? complaints.length}
+              onPageChange={(next) => setPage(next)}
+              isHi={isHi}
+            />
           </div>
         );
       })()}
