@@ -19,6 +19,7 @@ const MandiWidget = ({ className = '' }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [sourceName, setSourceName] = useState('');
 
   const [cropFilter, setCropFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -58,6 +59,7 @@ const MandiWidget = ({ className = '' }) => {
       const data = response.data.data || [];
       setRecords(data);
       setScopeFallback(response.data?.scopeFallback || null);
+      setSourceName(response.data?.source || '');
       try {
         if (data.length > 0) {
           localStorage.setItem(`gramsathi_mandi_${districtFilter}`, JSON.stringify(data));
@@ -69,6 +71,7 @@ const MandiWidget = ({ className = '' }) => {
         const cached = localStorage.getItem(`gramsathi_mandi_${districtFilter}`);
         if (cached) {
           setRecords(JSON.parse(cached));
+          setSourceName('Offline Cache');
           setError(null);
         } else {
           setError('Mandi rates update failed');
@@ -102,10 +105,19 @@ const MandiWidget = ({ className = '' }) => {
               <Wheat className="w-4 h-4 text-emerald-600 shrink-0" />
               Today's Mandi Rates (मंडी भाव)
             </h3>
-            <span className="px-1.5 py-0.5 bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 text-[9px] font-bold rounded-full flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
-              Live
-            </span>
+            {sourceName && (
+              <span
+                className={`px-1.5 py-0.5 text-[9px] font-bold rounded-full flex items-center gap-1 uppercase ${
+                  sourceName === 'AGMARKNET (data.gov.in)'
+                    ? 'bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400'
+                    : sourceName === 'Offline Cache'
+                      ? 'bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400'
+                      : 'bg-sky-100 dark:bg-sky-950/40 text-sky-700 dark:text-sky-400'
+                }`}
+              >
+                {sourceName === 'AGMARKNET (data.gov.in)' ? 'Live' : sourceName === 'Offline Cache' ? 'Offline Cache' : 'Cached'}
+              </span>
+            )}
           </div>
         </div>
 
@@ -240,12 +252,18 @@ const MandiWidget = ({ className = '' }) => {
       </div>
 
       {/* ── Footer ── */}
-      <footer className="text-[10px] text-slate-400 flex justify-between items-center pt-3 border-t border-border/50 mt-auto">
-        <span>Source: AGMARKNET (Govt. of India)</span>
+      <footer className="text-[10px] text-slate-400 flex flex-wrap justify-between items-center gap-1 pt-3 border-t border-border/50 mt-auto">
+        <span>Source: {sourceName || 'AGMARKNET (Govt. of India)'}</span>
         <Link to="/mandi" className="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">
           See All Mandis →
         </Link>
-        <span>Updated Daily (Auto Live)</span>
+        <span>
+          {records[0]?.arrivalDate || records[0]?.date
+            ? `Date: ${records[0]?.arrivalDate || records[0]?.date}`
+            : records[0]?.updatedAt
+              ? `Updated: ${new Date(records[0].updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`
+              : 'AGMARKNET Feed'}
+        </span>
       </footer>
     </div>
   );
