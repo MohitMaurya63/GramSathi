@@ -24,6 +24,31 @@ const activeNoticeFilter = () => ({
   $or: [{ expiryDate: { $exists: false } }, { expiryDate: null }, { expiryDate: { $gt: new Date() } }],
 });
 
+const notifyPanchayatOfficers = async (req, village, payload) => {
+  if (!village) return;
+  try {
+    const officers = await User.find({
+      role: { $in: ['panchayat_admin', 'sachiv'] },
+      village: exactRx(village),
+    }).select('_id').lean();
+    if (!officers.length) return;
+    const docs = await Notification.insertMany(
+      officers.map((o) => ({
+        user: o._id,
+        title: payload.title,
+        message: payload.message,
+        type: payload.type || 'system',
+        relatedId: payload.relatedId,
+        actionLink: payload.actionLink || '/panchayat-panel',
+      }))
+    );
+    const io = req.app?.get?.('io');
+    if (io) {
+      docs.forEach((d) => io.to(String(d.user)).emit('notification', d));
+    }
+  } catch {}
+};
+
 // ==========================================
 // 1. PUBLIC / CITIZEN-SCOPED COMPLAINTS
 // ==========================================
@@ -835,6 +860,16 @@ router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admi
     expiryDate: parsedExpiry,
   });
 
+  if (notice.type === 'show_cause' && targetVillage) {
+    await notifyPanchayatOfficers(req, targetVillage, {
+      title: `Show-Cause Notice: ${notice.title}`,
+      message: notice.content,
+      type: 'alert',
+      relatedId: notice._id,
+      actionLink: '/panchayat-panel',
+    });
+  }
+
   res.status(201).json({ data: notice, message: 'Official notice published successfully' });
 }));
 
@@ -1182,6 +1217,20 @@ router.put('/csc-applications/:id', auth, authorize('csc_operator', 'panchayat_a
     { new: true }
   );
   if (!doc) return res.status(404).json({ message: 'Application not found' });
+  if (doc.createdBy && status) {
+    try {
+      const notif = await Notification.create({
+        user: doc.createdBy,
+        title: `${doc.schemeOrCrop}: ${status}`,
+        message: expertReply || `Your application status has been updated to ${status}.`,
+        type: 'scheme',
+        relatedId: doc._id,
+        actionLink: '/panchayat?tab=certificates',
+      });
+      const io = req.app?.get?.('io');
+      if (io) io.to(String(doc.createdBy)).emit('notification', notif);
+    } catch {}
+  }
   res.status(200).json({ data: doc, message: 'Application updated' });
 }));
 
@@ -1203,6 +1252,13 @@ router.put('/:id/feedback', optionalAuth, asyncHandler(async (req, res) => {
     complaint.reopenedAt = new Date();
     if (feedback) complaint.citizenFeedback = String(feedback).trim();
     await complaint.save();
+    await notifyPanchayatOfficers(req, complaint.village, {
+      title: `Complaint Reopened: ${complaint.ticketId}`,
+      message: complaint.citizenFeedback || `Citizen reopened ${complaint.category} complaint in ${complaint.village}.`,
+      type: 'alert',
+      relatedId: complaint._id,
+      actionLink: '/panchayat-panel',
+    });
     return res.status(200).json({ data: complaint, message: 'Complaint reopened for re-inspection' });
   }
 
@@ -1316,6 +1372,15 @@ router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin'
     village: (targetVillage || '').trim(),
     createdBy: req.userData.userId,
   });
+  if (doc.entryType === 'grant_received' && targetVillage) {
+    await notifyPanchayatOfficers(req, targetVillage, {
+      title: `Grant Released: ₹${Number(doc.amount || 0).toLocaleString('en-IN')}`,
+      message: `${doc.title} (${doc.schemeSource}) allocated to ${targetVillage}.`,
+      type: 'system',
+      relatedId: doc._id,
+      actionLink: '/panchayat-panel',
+    });
+  }
   res.status(201).json({ data: doc, message: 'Fund ledger entry recorded' });
 }));
 

@@ -7,6 +7,7 @@ import {
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const BlockPanel = ({ standalone = true }) => {
@@ -53,6 +54,7 @@ const BlockPanel = ({ standalone = true }) => {
     photo: '',
   });
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
   const [savingInspection, setSavingInspection] = useState(false);
   const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [notices, setNotices] = useState([]);
@@ -671,7 +673,22 @@ const BlockPanel = ({ standalone = true }) => {
                   <div className="text-xs font-bold text-foreground">{n.title}</div>
                   <div className="text-[11px] text-muted-foreground">{n.content}</div>
                 </div>
-                <button type="button" onClick={async () => { await api.delete(`/complaints/notices/${n._id}`); loadBlock(); }} className="p-1 text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmState({
+                    open: true,
+                    title: isHi ? 'सूचना हटाएं?' : 'Delete Block Notice?',
+                    message: isHi ? `क्या आप "${n.title}" को हटाना चाहते हैं?` : `Permanently delete "${n.title}"?`,
+                    onConfirm: async () => {
+                      await api.delete(`/complaints/notices/${n._id}`);
+                      toast.success(isHi ? 'सूचना हटाई गई' : 'Notice deleted');
+                      loadBlock();
+                    },
+                  })}
+                  className="p-1 text-rose-600 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>
@@ -852,6 +869,14 @@ const BlockPanel = ({ standalone = true }) => {
       avatarLetter={officer?.name || 'B'}
     >
       {content}
+      <ConfirmDialog
+        isOpen={confirmState.open}
+        onClose={() => setConfirmState((p) => ({ ...p, open: false }))}
+        onConfirm={confirmState.onConfirm || (() => {})}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmText={isHi ? 'हाँ, हटाएं' : 'Delete'}
+      />
     </ConsoleLayout>
   );
 };

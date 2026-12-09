@@ -8,6 +8,7 @@ import {
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const STATUS_BADGE = {
@@ -71,6 +72,7 @@ const DistrictPanel = ({ standalone = false }) => {
     referenceNo: '',
   });
   const [savingGrant, setSavingGrant] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
 
   // Assign Officer Form
   const [assignEmail, setAssignEmail] = useState('');
@@ -565,15 +567,20 @@ const DistrictPanel = ({ standalone = false }) => {
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${meta.cls}`}>{isHi ? meta.labelHi : meta.label}</span>
                         <button
                           type="button"
-                          onClick={async () => {
-                            try {
-                              await api.put(`/complaints/revoke-member/${o._id}`);
-                              toast.success(isHi ? 'अधिकारी भूमिका हटाई गई' : 'Officer role unassigned');
-                              loadData();
-                            } catch (err) {
-                              toast.error(err.response?.data?.message || 'Failed to revoke');
-                            }
-                          }}
+                          onClick={() => setConfirmState({
+                            open: true,
+                            title: isHi ? 'अधिकारी हटाएं?' : 'Revoke Officer Role?',
+                            message: isHi ? `${o.name || o.email} की भूमिका हटाकर सामान्य नागरिक कर दिया जाएगा।` : `Unassign ${o.name || o.email} back to regular citizen role?`,
+                            onConfirm: async () => {
+                              try {
+                                await api.put(`/complaints/revoke-member/${o._id}`);
+                                toast.success(isHi ? 'अधिकारी भूमिका हटाई गई' : 'Officer role unassigned');
+                                loadData();
+                              } catch (err) {
+                                toast.error(err.response?.data?.message || 'Failed to revoke');
+                              }
+                            },
+                          })}
                           className="px-2 py-0.5 rounded-md text-[10px] font-semibold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
                         >
                           {isHi ? 'हटाएं' : 'Revoke'}
@@ -902,7 +909,16 @@ const DistrictPanel = ({ standalone = false }) => {
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.content}</p>
                     <p className="text-[10px] text-slate-400 mt-1">{n.village || (isHi ? `पूरा ${n.district || 'ज़िला'}` : `All of ${n.district || 'District'}`)}</p>
                   </div>
-                  <button onClick={async () => { await api.delete(`/complaints/notices/${n._id}`); loadData(); }} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer">
+                  <button onClick={() => setConfirmState({
+                    open: true,
+                    title: isHi ? 'सूचना हटाएं?' : 'Delete Notice?',
+                    message: isHi ? `क्या आप "${n.title}" को स्थायी रूप से हटाना चाहते हैं?` : `Permanently delete "${n.title}"?`,
+                    onConfirm: async () => {
+                      await api.delete(`/complaints/notices/${n._id}`);
+                      toast.success(isHi ? 'सूचना हटाई गई' : 'Notice deleted');
+                      loadData();
+                    },
+                  })} className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -1091,6 +1107,14 @@ const DistrictPanel = ({ standalone = false }) => {
       avatarLetter={officer?.name || 'D'}
     >
       {mainBody}
+      <ConfirmDialog
+        isOpen={confirmState.open}
+        onClose={() => setConfirmState((p) => ({ ...p, open: false }))}
+        onConfirm={confirmState.onConfirm || (() => {})}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmText={isHi ? 'हाँ, पुष्टि करें' : 'Confirm'}
+      />
     </ConsoleLayout>
   );
 };

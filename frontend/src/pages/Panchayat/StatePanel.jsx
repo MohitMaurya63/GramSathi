@@ -8,6 +8,7 @@ import {
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { RoleDashboardView, RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
 
 const StatePanel = ({ standalone = true }) => {
@@ -66,6 +67,7 @@ const StatePanel = ({ standalone = true }) => {
     referenceNo: '',
   });
   const [savingGrant, setSavingGrant] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
 
   // Complaint actions & overdue filter
   const [escalatedOnly, setEscalatedOnly] = useState(false);
@@ -663,7 +665,22 @@ const StatePanel = ({ standalone = true }) => {
                     </a>
                   )}
                 </div>
-                <button type="button" onClick={async () => { await api.delete(`/complaints/notices/${n._id}`); loadState(); }} className="p-1 text-rose-600 cursor-pointer shrink-0"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmState({
+                    open: true,
+                    title: isHi ? 'शासनादेश / सूचना हटाएं?' : 'Delete Notice / GO?',
+                    message: isHi ? `क्या आप "${n.title}" को हटाना चाहते हैं?` : `Permanently delete "${n.title}"?`,
+                    onConfirm: async () => {
+                      await api.delete(`/complaints/notices/${n._id}`);
+                      toast.success(isHi ? 'हटाया गया' : 'Notice deleted');
+                      loadState();
+                    },
+                  })}
+                  className="p-1 text-rose-600 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>
@@ -822,6 +839,14 @@ const StatePanel = ({ standalone = true }) => {
       avatarLetter={officer?.name || 'S'}
     >
       {content}
+      <ConfirmDialog
+        isOpen={confirmState.open}
+        onClose={() => setConfirmState((p) => ({ ...p, open: false }))}
+        onConfirm={confirmState.onConfirm || (() => {})}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmText={isHi ? 'हाँ, हटाएं' : 'Delete'}
+      />
     </ConsoleLayout>
   );
 };
