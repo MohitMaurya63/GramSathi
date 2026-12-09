@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone, CheckCircle2,
@@ -62,7 +62,7 @@ const DistrictPanel = ({ standalone = false }) => {
   const [newWorkTitle, setNewWorkTitle] = useState('');
   const [newWorkVillage, setNewWorkVillage] = useState('');
   const [newWorkBudget, setNewWorkBudget] = useState('');
-  const [newWorkCategory, setNewWorkCategory] = useState('Road / Kharanja');
+  const [newWorkCategory] = useState('Road / Kharanja');
   const [savingNewWork, setSavingNewWork] = useState(false);
   const [fundEntries, setFundEntries] = useState([]);
   const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
@@ -139,7 +139,8 @@ const DistrictPanel = ({ standalone = false }) => {
 
   useEffect(() => {
     document.title = isHi ? 'ज़िला पंचायत मॉनिटर | ग्राम साथी' : 'District Panchayat Monitor | GramSathi';
-    loadData();
+    const t = setTimeout(() => { loadData(); }, 0);
+    return () => clearTimeout(t);
   }, [loadData, isHi]);
 
   const handleStatusUpdate = async (id, nextStatus) => {

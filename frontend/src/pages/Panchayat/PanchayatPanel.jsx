@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +13,7 @@ import {
   AlertCircle, Search, MapPin, Trash2, RefreshCw, ExternalLink, Send,
   Users, UserPlus, Hammer, FileSpreadsheet, Phone, ShieldCheck,
   TrendingUp, Plus, X, Download, Menu, Sun, Moon, LogOut, User, Home,
-  LayoutDashboard, BarChart3, Camera, Image as ImageIcon, Calendar, Wallet, FileCheck2
+  LayoutDashboard, BarChart3, Camera, Calendar, Wallet, FileCheck2
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -202,7 +202,8 @@ const PanchayatPanel = ({ standalone = false }) => {
 
   useEffect(() => {
     document.title = isHi ? 'ग्राम प्रधान व पंचायत पैनल | ग्राम साथी' : 'Gram Pradhan Panel | GramSathi';
-    loadPanel();
+    const t = setTimeout(() => { loadPanel(); }, 0);
+    return () => clearTimeout(t);
   }, [loadPanel, isHi]);
 
   const handleStatusUpdate = async (id, nextStatus) => {
@@ -412,37 +413,6 @@ const PanchayatPanel = ({ standalone = false }) => {
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'हटाने में त्रुटि' : 'Delete failed'));
     }
-  };
-
-  const handleExportReport = () => {
-    const rows = [
-      ['Type', 'Title / Ticket', 'Ward', 'Category / Status', 'Budget / Remark', 'Date'],
-      ...complaints.map((c) => [
-        'Complaint',
-        c.ticketId || c._id,
-        c.wardNumber || '',
-        `${c.category} (${c.status})`,
-        (c.officerRemark || c.description || '').replace(/[\r\n,]+/g, ' '),
-        c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : ''
-      ]),
-      ...works.map((w) => [
-        'Vikas Karya',
-        (w.title || '').replace(/,/g, ' '),
-        w.wardNumber || '',
-        `${w.category} (${w.progress || 0}% - ${w.status})`,
-        `INR ${w.budget || 0}`,
-        w.createdAt ? new Date(w.createdAt).toLocaleDateString('en-IN') : ''
-      ])
-    ];
-    const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `panchayat-report-${(officer?.village || 'village').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(isHi ? 'ग्राम सभा रिपोर्ट (CSV) डाउनलोड हो गई!' : 'Panchayat report exported (CSV)!');
   };
 
   const totalBudget = works.reduce((acc, w) => acc + (Number(w.budget) || 0), 0);
@@ -1732,7 +1702,7 @@ const PanchayatPanel = ({ standalone = false }) => {
                     await api.post('/complaints/assets', { ...assetForm, village: officer?.village || '' });
                     toast.success(isHi ? 'संपत्ति दर्ज की गई' : 'Public asset registered');
                     setAssetForm({ name: '', assetType: 'Handpump / Water', wardNumber: 'Ward 1', location: '', condition: 'Working' });
-                    loadAll();
+                    loadPanel();
                   } catch (err) {
                     toast.error(err.response?.data?.message || 'Failed to add asset');
                   } finally {
@@ -1789,7 +1759,7 @@ const PanchayatPanel = ({ standalone = false }) => {
                             try {
                               await api.put(`/complaints/assets/${a._id}`, { condition: e.target.value });
                               toast.success(isHi ? 'स्थिति अपडेट हुई' : 'Asset condition updated');
-                              loadAll();
+                              loadPanel();
                             } catch {
                               toast.error('Failed to update');
                             }

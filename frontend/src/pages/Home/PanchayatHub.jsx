@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -51,7 +51,8 @@ const PanchayatHub = () => {
 
   useEffect(() => {
     if (urlTab && VALID_TABS.includes(urlTab) && urlTab !== activeTab) {
-      setActiveTab(urlTab);
+      const t = setTimeout(() => setActiveTab(urlTab), 0);
+      return () => clearTimeout(t);
     }
   }, [urlTab]);
 
@@ -103,7 +104,10 @@ const PanchayatHub = () => {
   const [statusFilter, setStatusFilter] = useState('all');
 
   useEffect(() => {
-    if (userVillage) setVillage(userVillage);
+    if (userVillage) {
+      const t = setTimeout(() => setVillage(userVillage), 0);
+      return () => clearTimeout(t);
+    }
   }, [userVillage]);
 
   useEffect(() => {
@@ -197,7 +201,7 @@ const PanchayatHub = () => {
           synced: true,
         }));
         setComplaints(normalized);
-      } catch {}
+      } catch { /* ignore */ }
     };
 
     const fetchWorksAndOfficials = async () => {
@@ -217,7 +221,7 @@ const PanchayatHub = () => {
           const found = worksList.find((w) => String(w._id) === String(targetWorkId));
           if (found) setSelectedWork(found);
         }
-      } catch {}
+      } catch { /* ignore */ }
     };
 
     const fetchCertApps = async () => {
@@ -265,7 +269,7 @@ const PanchayatHub = () => {
   useEffect(() => {
     try {
       localStorage.setItem(COMPLAINT_KEY, JSON.stringify(complaints));
-    } catch {}
+    } catch { /* ignore */ }
   }, [complaints]);
 
   useEffect(() => {
@@ -293,7 +297,7 @@ const PanchayatHub = () => {
             syncedMap.set(item.id, res.data.data);
             syncedCount++;
           }
-        } catch {}
+        } catch { /* ignore */ }
       }
       if (syncedCount > 0) {
         setComplaints((prev) =>
@@ -1048,7 +1052,7 @@ const PanchayatHub = () => {
                               <p style="font-size:12px;color:#555">Reference ID: ${(app._id || '').slice(-8).toUpperCase()} | Date: ${new Date(app.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
                               <table>
                                 <tr><td><strong>Applicant</strong></td><td>${app.citizenName || user?.name || 'Citizen'}</td></tr>
-                                <tr><td><strong>Village / District</strong></td><td>${[app.village || village, app.district || district].filter(Boolean).join(', ')}</td></tr>
+                                <tr><td><strong>Village / District</strong></td><td>${[app.village || village, app.district || activeDistrict].filter(Boolean).join(', ')}</td></tr>
                                 <tr><td><strong>Certificate / Scheme</strong></td><td>${app.schemeOrCrop}</td></tr>
                                 <tr><td><strong>Status</strong></td><td><span class="badge">${app.status}</span></td></tr>
                                 <tr><td><strong>Details</strong></td><td>${app.details || '—'}</td></tr>

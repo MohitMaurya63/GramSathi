@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone,
-  CheckCircle2, Clock, AlertCircle, Send, Trash2, MapPin, RefreshCw, BarChart3,
+  CheckCircle2, Clock, Send, Trash2, MapPin, RefreshCw, BarChart3,
   LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList, UserPlus, IndianRupee, FileText
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
@@ -118,7 +118,8 @@ const StatePanel = ({ standalone = true }) => {
 
   useEffect(() => {
     document.title = isHi ? 'राज्य नोडल अधिकारी पैनल | ग्राम साथी' : 'State Nodal Panel | GramSathi';
-    loadState();
+    const t = setTimeout(() => { loadState(); }, 0);
+    return () => clearTimeout(t);
   }, [loadState, isHi]);
 
   const handleStatusUpdate = async (id, nextStatus) => {

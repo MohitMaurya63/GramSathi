@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import api from '../../api/axios';
 import { toast } from 'react-hot-toast';
-import { useSocket } from '../../context/SocketContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
@@ -10,7 +9,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { 
   LayoutDashboard, Wrench, Clock, User, 
   Plus, DollarSign, Activity, CalendarRange, 
-  X, Phone, MapPin, ShieldCheck, ArrowUpRight, BarChart3, FileSpreadsheet, Trash2, Star, Printer, CheckCircle2
+  X, Phone, MapPin, BarChart3, FileSpreadsheet, Trash2, Star, Printer, CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
@@ -68,11 +67,6 @@ const ProviderDashboard = ({ standalone = true }) => {
   const [serviceSaving, setServiceSaving] = useState(false);
 
   // Availability Management Modal
-  const [selectedAvailabilityService, setSelectedAvailabilityService] = useState(null);
-  const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
-  const [vacationMode, setVacationMode] = useState(false);
-  const [startHour, setStartHour] = useState("08:00");
-  const [endHour, setEndHour] = useState("18:00");
   const [upiInput, setUpiInput] = useState('');
   const [savingUpi, setSavingUpi] = useState(false);
   const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
@@ -114,8 +108,11 @@ const ProviderDashboard = ({ standalone = true }) => {
   };
 
   useEffect(() => {
-    fetchDashboard();
-    fetchBookings();
+    const t = setTimeout(() => {
+      fetchDashboard();
+      fetchBookings();
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
   const handleBookingAction = async (bookingId, status, booking = null) => {

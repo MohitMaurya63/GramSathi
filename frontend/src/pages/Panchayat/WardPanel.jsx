@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -89,7 +89,8 @@ const WardPanel = ({ standalone = true }) => {
 
   useEffect(() => {
     document.title = isHi ? 'वार्ड सदस्य पैनल | ग्राम साथी' : 'Ward Member Panel | GramSathi';
-    loadWard();
+    const t = setTimeout(() => { loadWard(); }, 0);
+    return () => clearTimeout(t);
   }, [loadWard, isHi]);
 
   const handleVerify = async (id) => {

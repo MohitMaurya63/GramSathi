@@ -1,4 +1,3 @@
-import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 const PaginationBar = ({ page = 1, totalPages = 1, total = 0, onPageChange, isHi = false }) => {

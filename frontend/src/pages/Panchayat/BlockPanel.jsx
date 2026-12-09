@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Hammer, Users, Megaphone,
-  CheckCircle2, Clock, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet, ClipboardList, ClipboardCheck, Plus
+  CheckCircle2, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet, ClipboardList, ClipboardCheck, Plus
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -106,7 +106,8 @@ const BlockPanel = ({ standalone = true }) => {
 
   useEffect(() => {
     document.title = isHi ? 'ब्लॉक (BDO) पैनल | ग्राम साथी' : 'Block Officer (BDO) Panel | GramSathi';
-    loadBlock();
+    const t = setTimeout(() => { loadBlock(); }, 0);
+    return () => clearTimeout(t);
   }, [loadBlock, isHi]);
 
   const handleStatusUpdate = async (id, nextStatus) => {
@@ -304,10 +305,9 @@ const BlockPanel = ({ standalone = true }) => {
       )}
 
       {activeTab === 'complaints' && (() => {
-        const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
         const withAge = complaints.map((c) => ({
           ...c,
-          isOverdue: c.status === 'Submitted' && new Date(c.createdAt).getTime() <= sevenDaysAgoMs,
+          isOverdue: Boolean(c.isEscalated),
         }));
         const overdueCount = withAge.filter((c) => c.isOverdue).length;
         const visibleComplaints = escalatedOnly ? withAge.filter((c) => c.isOverdue) : withAge;
