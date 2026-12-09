@@ -79,7 +79,7 @@ const MainLayout = () => {
     path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
 
   return (
-    <div className="min-h-screen bg-slate-50/70 dark:bg-background text-foreground flex flex-col font-sans transition-colors duration-200">
+    <div className="min-h-dvh bg-slate-50/70 dark:bg-background text-foreground flex flex-col font-sans transition-colors duration-200">
       {/* Compact Sticky Navbar */}
       <nav className="bg-background/90 backdrop-blur-xl border-b border-border/80 px-2 md:px-3 h-12 flex justify-between items-center sticky top-0 z-50">
         <Link to="/" className="flex items-center gap-2 group">

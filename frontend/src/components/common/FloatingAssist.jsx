@@ -63,6 +63,11 @@ const FloatingAssist = () => {
     },
   ];
 
+  const hiddenRoutes = ['/ai-assistant', '/login', '/verify-otp'];
+  if (hiddenRoutes.some((p) => location.pathname.startsWith(p))) {
+    return null;
+  }
+
   const actions = allActions.filter((item) => item.to !== location.pathname);
 
   return (

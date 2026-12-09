@@ -160,7 +160,7 @@ const AIAssistant = () => {
           lat: coords?.lat,
           lon: coords?.lon,
         },
-      });
+      }, { timeout: 30000 });
       setMessages(prev => [...prev, { sender: 'bot', text: response.data.answer }]);
     } catch {
       toast.error(isHi ? 'AI सहायक से संपर्क नहीं हो पाया।' : 'Failed to connect to AI Assistant.');
@@ -191,7 +191,7 @@ const AIAssistant = () => {
       </header>
 
       {/* Full-Width Centered Chat Window */}
-      <div className="flex flex-col h-[68vh] bg-card rounded-2xl border border-border overflow-hidden shadow-xs">
+      <div className="flex flex-col h-[calc(100dvh-11rem)] md:h-[68vh] bg-card rounded-2xl border border-border overflow-hidden shadow-xs">
         {/* Messages container */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {messages.map((msg, idx) => (
@@ -216,18 +216,20 @@ const AIAssistant = () => {
 
                 {msg.sender === 'bot' && (
                   <div className="flex items-center gap-2 pl-1">
-                    <button
-                      type="button"
-                      onClick={() => toggleSpeak(msg.text, idx)}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
-                        speakingIdx === idx
-                          ? 'bg-amber-500 text-white'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-                      }`}
-                    >
-                      {speakingIdx === idx ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3 text-emerald-600" />}
-                      {speakingIdx === idx ? (isHi ? 'रोकें' : 'Stop') : (isHi ? 'सुनें' : 'Listen')}
-                    </button>
+                    {typeof window !== 'undefined' && 'speechSynthesis' in window && (
+                      <button
+                        type="button"
+                        onClick={() => toggleSpeak(msg.text, idx)}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                          speakingIdx === idx
+                            ? 'bg-amber-500 text-white'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+                        }`}
+                      >
+                        {speakingIdx === idx ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3 text-emerald-600" />}
+                        {speakingIdx === idx ? (isHi ? 'रोकें' : 'Stop') : (isHi ? 'सुनें' : 'Listen')}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCopy(msg.text, idx)}

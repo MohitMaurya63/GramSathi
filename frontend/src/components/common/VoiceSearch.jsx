@@ -4,6 +4,11 @@ import { toast } from 'react-hot-toast';
 
 const VoiceSearch = ({ onSpeechResult, compact = false }) => {
   const [listening, setListening] = useState(false);
+  const isSupported = typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+  if (!isSupported) {
+    return null;
+  }
 
   const startListening = () => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;

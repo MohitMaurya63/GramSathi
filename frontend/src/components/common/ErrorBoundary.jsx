@@ -30,6 +30,11 @@ class ErrorBoundary extends React.Component {
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 GramSathi encountered an unexpected error. Please reload the page or return home.
               </p>
+              {this.state.errorMessage && (
+                <p className="text-[11px] font-mono text-rose-600/80 dark:text-rose-400/80 bg-rose-50/60 dark:bg-rose-950/30 rounded-lg px-2.5 py-1.5 break-words">
+                  {this.state.errorMessage}
+                </p>
+              )}
             </div>
             <div className="flex items-center justify-center gap-2 pt-1">
               <button

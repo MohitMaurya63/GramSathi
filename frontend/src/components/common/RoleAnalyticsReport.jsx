@@ -272,7 +272,7 @@ export const RoleAnalyticsView = ({
             <PieIcon className="w-3.5 h-3.5 text-sky-600" />
             {pieTitle || (isHi ? 'स्थिति वितरण' : 'Status Distribution')}
           </h4>
-          {pieData.every((d) => !d.value) ? (
+          {(pieData || []).every((d) => !d?.value) ? (
             <div className="h-56 flex items-center justify-center text-xs text-muted-foreground">
               {isHi ? 'वितरण डेटा उपलब्ध नहीं है' : 'No status distribution data yet'}
             </div>
@@ -281,7 +281,7 @@ export const RoleAnalyticsView = ({
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
-                    data={pieData.filter((d) => d.value > 0)}
+                    data={(pieData || []).filter((d) => d && d.value > 0)}
                     dataKey="value"
                     nameKey="name"
                     cx="50%"
@@ -290,8 +290,8 @@ export const RoleAnalyticsView = ({
                     outerRadius={74}
                     paddingAngle={3}
                   >
-                    {pieData
-                      .filter((d) => d.value > 0)
+                    {(pieData || [])
+                      .filter((d) => d && d.value > 0)
                       .map((_, idx) => (
                         <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
                       ))}
