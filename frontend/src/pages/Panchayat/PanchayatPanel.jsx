@@ -132,6 +132,9 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [fundTitle, setFundTitle] = useState('');
   const [fundSource, setFundSource] = useState('15th Finance Commission');
   const [fundAmount, setFundAmount] = useState('');
+  const [fundFY, setFundFY] = useState('all');
+  const [fundVoucherUrl, setFundVoucherUrl] = useState('');
+  const [uploadingVoucher, setUploadingVoucher] = useState(false);
   const [savingFund, setSavingFund] = useState(false);
 
   const [certApps, setCertApps] = useState([]);
@@ -1577,10 +1580,12 @@ const PanchayatPanel = ({ standalone = false }) => {
                         title: fundTitle.trim(),
                         schemeSource: fundSource,
                         amount: Number(fundAmount),
+                        voucherUrl: fundVoucherUrl,
                       });
                       toast.success(isHi ? 'निधि प्रविष्टि दर्ज हुई!' : 'Ledger entry added!');
                       setFundTitle('');
                       setFundAmount('');
+                      setFundVoucherUrl('');
                       loadPanel();
                     } catch (err) {
                       toast.error(err.response?.data?.message || (isHi ? 'दर्ज नहीं हो सकी' : 'Failed to add entry'));
@@ -1608,22 +1613,64 @@ const PanchayatPanel = ({ standalone = false }) => {
                     </select>
                     <input type="number" min="0" value={fundAmount} onChange={(e) => setFundAmount(e.target.value)} placeholder={isHi ? 'राशि (₹)' : 'Amount (₹)'} className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" required />
                   </div>
-                  <button type="submit" disabled={savingFund} className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white cursor-pointer">
+                  <div className="p-2 rounded-lg border border-dashed border-border bg-secondary/20">
+                    <label className="block text-[10px] font-bold text-muted-foreground mb-1">
+                      {isHi ? 'बिल / वाउचर फोटो संलग्न करें (वैकल्पिक)' : 'Attach Bill / Voucher Photo (Optional)'}
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          setUploadingVoucher(true);
+                          const fd = new FormData();
+                          fd.append('images', file);
+                          const up = await api.post('/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                          setFundVoucherUrl(up.data?.urls?.[0] || '');
+                          toast.success(isHi ? 'बिल फोटो अपलोड हुई' : 'Voucher attached');
+                        } catch {
+                          toast.error('Upload failed');
+                        } finally {
+                          setUploadingVoucher(false);
+                        }
+                      }}
+                      className="w-full text-[11px]"
+                    />
+                    {uploadingVoucher && <span className="text-[10px] text-amber-600 font-semibold">Uploading...</span>}
+                    {fundVoucherUrl && <span className="text-[10px] text-emerald-600 font-bold">✓ Bill Photo Attached</span>}
+                  </div>
+                  <button type="submit" disabled={savingFund || uploadingVoucher} className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white cursor-pointer disabled:opacity-50">
                     {savingFund ? '...' : (isHi ? '+ प्रविष्टि जोड़ें' : '+ Add Entry')}
                   </button>
                 </form>
 
                 <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3 space-y-2">
-                  <h3 className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
-                    {isHi ? `लेजर बही (${fundEntries.length})` : `Cashbook Entries (${fundEntries.length})`}
-                  </h3>
-                  {fundEntries.length === 0 ? (
+                  <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+                    <h3 className="text-xs font-extrabold uppercase text-foreground">
+                      {isHi ? `लेजर बही (${fundEntries.length})` : `Cashbook Entries (${fundEntries.length})`}
+                    </h3>
+                    <select value={fundFY} onChange={(e) => setFundFY(e.target.value)} className="px-2 py-1 text-[11px] font-bold rounded-lg bg-background border border-border">
+                      <option value="all">{isHi ? 'सभी वित्तीय वर्ष' : 'All FY'}</option>
+                      <option value="2026-27">FY 2026-27</option>
+                      <option value="2025-26">FY 2025-26</option>
+                    </select>
+                  </div>
+                  {fundEntries.filter((f) => fundFY === 'all' || f.financialYear === fundFY).length === 0 ? (
                     <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई निधि प्रविष्टि नहीं।' : 'No ledger entries recorded yet.'}</div>
-                  ) : fundEntries.map((f) => (
+                  ) : fundEntries.filter((f) => fundFY === 'all' || f.financialYear === fundFY).map((f) => (
                     <div key={f._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2 text-xs">
                       <div>
                         <div className="font-bold text-foreground">{f.title}</div>
-                        <div className="text-[10px] text-muted-foreground">{f.schemeSource} · {new Date(f.entryDate).toLocaleDateString('en-IN')}</div>
+                        <div className="text-[10px] text-muted-foreground">
+                          {[f.schemeSource, f.financialYear ? `FY ${f.financialYear}` : '', new Date(f.entryDate).toLocaleDateString('en-IN')].filter(Boolean).join(' · ')}
+                        </div>
+                        {f.voucherUrl && (
+                          <a href={f.voucherUrl} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline inline-block mt-0.5">
+                            🧾 {isHi ? 'बिल/वाउचर देखें' : 'View Bill / Voucher'}
+                          </a>
+                        )}
                       </div>
                       <span className={`font-black shrink-0 ${f.entryType === 'grant_received' ? 'text-emerald-600' : 'text-amber-600'}`}>
                         {f.entryType === 'grant_received' ? '+' : '-'}₹{Number(f.amount || 0).toLocaleString('en-IN')}
@@ -1649,6 +1696,15 @@ const PanchayatPanel = ({ standalone = false }) => {
                     <div>
                       <div className="text-xs font-bold text-foreground">{app.schemeOrCrop} — {app.citizenName} {app.citizenMobile ? `(${app.citizenMobile})` : ''}</div>
                       <div className="text-[11px] text-muted-foreground">{app.details}</div>
+                      {Array.isArray(app.documents) && app.documents.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {app.documents.map((d, di) => (
+                            <a key={d.url + di} href={d.url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline">
+                              📎 {d.name || 'Document'}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
                   </div>

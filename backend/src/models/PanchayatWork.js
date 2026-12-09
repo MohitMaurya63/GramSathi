@@ -25,6 +25,11 @@ const panchayatWorkSchema = new mongoose.Schema({
   wardNumber: { type: String, trim: true, default: '' },
   startDate: { type: Date },
   expectedEndDate: { type: Date },
+  socialAudit: {
+    verifiedCount: { type: Number, default: 0 },
+    flaggedCount: { type: Number, default: 0 },
+    lastRemark: { type: String, trim: true, default: '' },
+  },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 

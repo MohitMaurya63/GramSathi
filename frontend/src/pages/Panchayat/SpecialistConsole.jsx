@@ -564,6 +564,15 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
                 <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
               </div>
               {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              {Array.isArray(a.documents) && a.documents.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {a.documents.map((d, di) => (
+                    <a key={d.url + di} href={d.url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline">
+                      📎 {d.name || 'Document'}
+                    </a>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
@@ -749,6 +758,15 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
                 <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
               </div>
               {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              {Array.isArray(a.documents) && a.documents.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {a.documents.map((d, di) => (
+                    <a key={d.url + di} href={d.url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline">
+                      📎 {d.name || 'Document'}
+                    </a>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
@@ -852,6 +870,15 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
                 <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
               </div>
               {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              {Array.isArray(a.documents) && a.documents.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {a.documents.map((d, di) => (
+                    <a key={d.url + di} href={d.url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline">
+                      📎 {d.name || 'Document'}
+                    </a>
+                  ))}
+                </div>
+              )}
               <div className="flex flex-wrap gap-2 items-center">
                 <input
                   type="text"

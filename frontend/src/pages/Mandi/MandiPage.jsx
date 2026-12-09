@@ -11,6 +11,34 @@ import Input from '../../components/ui/Input';
 import { toast } from 'react-hot-toast';
 import { useLocationContext } from '../../context/LocationContext';
 
+const GOVT_MSP_INR_QTL = {
+  wheat: 2425,
+  paddy: 2300,
+  rice: 2300,
+  mustard: 5950,
+  gram: 5650,
+  chana: 5650,
+  maize: 2225,
+  soyabean: 4892,
+  soybean: 4892,
+  arhar: 7550,
+  tur: 7550,
+  moong: 8682,
+  urad: 7400,
+  bajra: 2625,
+  jowar: 3371,
+  groundnut: 6783,
+  masoor: 6700,
+};
+
+const getMspForCrop = (cropName = '') => {
+  const lower = cropName.toLowerCase();
+  for (const [k, v] of Object.entries(GOVT_MSP_INR_QTL)) {
+    if (lower.includes(k)) return v;
+  }
+  return null;
+};
+
 const QUICK_CHIPS = [
   { en: 'All Crops', hi: 'सभी फसलें', value: '' },
   { en: 'Wheat (गेहूं)', hi: 'गेहूं', value: 'Wheat' },
@@ -510,6 +538,18 @@ const MandiPage = () => {
                         <span className="block text-[10px] font-bold text-muted-foreground">
                           ₹{perKg} / {isHi ? 'किग्रा' : 'kg'}
                         </span>
+                        {(() => {
+                          const msp = getMspForCrop(item.cropName);
+                          if (!msp || !item.modalPrice) return null;
+                          const diff = Number(item.modalPrice) - msp;
+                          return (
+                            <span className={`inline-block mt-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                              diff >= 0 ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
+                            }`}>
+                              MSP ₹{msp} ({diff >= 0 ? `+₹${diff}` : `-₹${Math.abs(diff)}`})
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="py-3 px-4">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-secondary text-foreground font-semibold text-[11px]">

@@ -1043,6 +1043,19 @@ router.put('/works/:id', auth, authorize('panchayat_admin', 'sachiv', 'block_adm
   res.status(200).json({ data: work, message: 'Work progress updated' });
 }));
 
+router.put('/works/:id/social-audit', optionalAuth, asyncHandler(async (req, res) => {
+  const { action, remark } = req.body;
+  if (!['verified', 'flagged'].includes(action)) {
+    return res.status(400).json({ message: 'Valid action (verified or flagged) is required' });
+  }
+  const incField = action === 'verified' ? 'socialAudit.verifiedCount' : 'socialAudit.flaggedCount';
+  const update = { $inc: { [incField]: 1 } };
+  if (remark) update.$set = { 'socialAudit.lastRemark': String(remark).trim() };
+  const work = await PanchayatWork.findByIdAndUpdate(req.params.id, update, { new: true });
+  if (!work) return res.status(404).json({ message: 'Work record not found' });
+  res.status(200).json({ data: work, message: 'Social audit feedback recorded' });
+}));
+
 router.delete('/works/:id', auth, authorize('panchayat_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const work = await PanchayatWork.findById(req.params.id);
   if (!work) return res.status(404).json({ message: 'Work record not found' });
@@ -1208,18 +1221,22 @@ router.get('/csc-applications', auth, authorize('user', 'csc_operator', 'panchay
 
 router.post('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const user = await User.findById(req.userData.userId).select('name mobile village block district state').lean();
-  const { citizenName, citizenMobile, schemeOrCrop, details, village, district, state, block } = req.body;
+  const { citizenName, citizenMobile, schemeOrCrop, details, documents, village, district, state, block } = req.body;
   const finalName = (citizenName || user?.name || '').trim();
   const finalMobile = (citizenMobile || user?.mobile || '').trim();
   if (!finalName || !schemeOrCrop) {
     return res.status(400).json({ message: 'Citizen name and scheme/certificate name are required' });
   }
+  const cleanDocs = Array.isArray(documents)
+    ? documents.filter((d) => d && d.url).slice(0, 5).map((d) => ({ url: String(d.url).trim(), name: String(d.name || 'Document').trim() }))
+    : [];
   const doc = await CitizenServiceLog.create({
     logType: 'csc_application',
     citizenName: finalName,
     citizenMobile: finalMobile,
     schemeOrCrop: String(schemeOrCrop).trim(),
     details: (details || '').trim(),
+    documents: cleanDocs,
     status: 'Submitted',
     village: (village || user?.village || '').trim(),
     block: (block || user?.block || '').trim(),
@@ -1353,11 +1370,12 @@ router.put('/gram-sabha/:id', auth, authorize('panchayat_admin', 'sachiv', 'bloc
 // ==========================================
 
 router.get('/funds', asyncHandler(async (req, res) => {
-  const { village, district, state } = req.query;
+  const { village, district, state, financialYear } = req.query;
   const query = {};
   if (state) query.state = exactRx(state);
   if (district) query.district = exactRx(district);
   if (village) query.village = exactRx(village);
+  if (financialYear && financialYear !== 'all') query.financialYear = exactRx(financialYear);
   const entries = await PanchayatFundEntry.find(query).sort({ entryDate: -1 }).limit(100).lean();
   const totalGrants = entries.filter((e) => e.entryType === 'grant_received').reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const totalSpent = entries.filter((e) => e.entryType === 'expenditure').reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -1368,10 +1386,13 @@ router.get('/funds', asyncHandler(async (req, res) => {
 }));
 
 router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { entryType, title, schemeSource, amount, referenceNo, entryDate, remarks, village, district, state, block } = req.body;
+  const { entryType, title, schemeSource, amount, referenceNo, entryDate, financialYear, voucherUrl, remarks, village, district, state, block } = req.body;
   if (!['grant_received', 'expenditure'].includes(entryType) || !title || !(Number(amount) >= 0)) {
     return res.status(400).json({ message: 'Valid entryType, title, and amount are required' });
   }
+  const parsedDate = entryDate ? new Date(entryDate) : new Date();
+  const fyStartYear = parsedDate.getMonth() >= 3 ? parsedDate.getFullYear() : parsedDate.getFullYear() - 1;
+  const derivedFY = `${fyStartYear}-${String((fyStartYear + 1) % 100).padStart(2, '0')}`;
   const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
   const targetVillage = ['panchayat_admin', 'sachiv'].includes(officer.role) ? officer.village : (village || '');
   const targetDistrict = (district || officer.district || '').trim();
@@ -1388,7 +1409,9 @@ router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin'
     schemeSource: (schemeSource || '15th Finance Commission').trim(),
     amount: Number(amount),
     referenceNo: (referenceNo || '').trim(),
-    entryDate: entryDate ? new Date(entryDate) : new Date(),
+    entryDate: parsedDate,
+    financialYear: (financialYear || derivedFY).trim(),
+    voucherUrl: (voucherUrl || '').trim(),
     remarks: (remarks || '').trim(),
     state: (state || officer.state || '').trim(),
     district: targetDistrict,

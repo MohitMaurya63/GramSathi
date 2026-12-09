@@ -16,6 +16,8 @@ const panchayatFundEntrySchema = new mongoose.Schema({
   amount: { type: Number, required: true, min: 0 },
   referenceNo: { type: String, trim: true, default: '' },
   entryDate: { type: Date, default: Date.now },
+  financialYear: { type: String, trim: true, default: '', index: true },
+  voucherUrl: { type: String, trim: true, default: '' },
   remarks: { type: String, trim: true, default: '' },
   state: { type: String, trim: true, default: '', index: true },
   district: { type: String, trim: true, default: '', index: true },

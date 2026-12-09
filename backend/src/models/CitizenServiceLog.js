@@ -11,6 +11,10 @@ const CitizenServiceLogSchema = new mongoose.Schema({
   citizenMobile: { type: String, trim: true },
   schemeOrCrop: { type: String, trim: true, required: true },
   details: { type: String, trim: true },
+  documents: [{
+    url: { type: String, trim: true },
+    name: { type: String, trim: true },
+  }],
   expertReply: { type: String, trim: true },
   status: {
     type: String,

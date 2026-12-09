@@ -73,6 +73,8 @@ const PanchayatHub = () => {
   const [certApps, setCertApps] = useState([]);
   const [certType, setCertType] = useState('Pariwar Register Nakal');
   const [certDetails, setCertDetails] = useState('');
+  const [certDocs, setCertDocs] = useState([]);
+  const [uploadingCertDoc, setUploadingCertDoc] = useState(false);
   const [submittingCert, setSubmittingCert] = useState(false);
   const [listening, setListening] = useState(false);
 
@@ -864,6 +866,14 @@ const PanchayatHub = () => {
                       <div className="h-1.5 w-full bg-secondary rounded-full overflow-hidden">
                         <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${w.progress || 0}%` }} />
                       </div>
+                      {(w.socialAudit?.verifiedCount > 0 || w.socialAudit?.flaggedCount > 0) && (
+                        <div className="flex items-center gap-2 text-[10px] font-bold pt-0.5">
+                          <span className="text-emerald-600">✓ {w.socialAudit.verifiedCount || 0} {isHi ? 'सत्यापित' : 'Verified'}</span>
+                          {w.socialAudit.flaggedCount > 0 && (
+                            <span className="text-rose-600">⚠ {w.socialAudit.flaggedCount} {isHi ? 'शिकायत' : 'Flagged'}</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center justify-between pt-1 border-t border-border/50 text-[10px]">
                       <span className="text-muted-foreground inline-flex items-center gap-1">
@@ -960,6 +970,7 @@ const PanchayatHub = () => {
                 const { data } = await api.post('/complaints/csc-applications', {
                   schemeOrCrop: certType,
                   details: certDetails.trim(),
+                  documents: certDocs,
                   village: userVillage || user.village || '',
                   block: activeBlock || user.block || '',
                   district: activeDistrict || user.district || '',
@@ -967,6 +978,7 @@ const PanchayatHub = () => {
                 });
                 if (data?.data) setCertApps((prev) => [data.data, ...prev]);
                 setCertDetails('');
+                setCertDocs([]);
                 toast.success(isHi ? 'आवेदन सफलतापूर्वक जमा हुआ!' : 'Application submitted!');
               } catch (err) {
                 toast.error(err.response?.data?.message || (isHi ? 'आवेदन जमा नहीं हो सका' : 'Failed to submit application'));
@@ -1001,9 +1013,50 @@ const PanchayatHub = () => {
               className="w-full px-2.5 py-2 text-xs rounded-xl bg-background border border-border text-foreground"
               required
             />
+            <div className="p-2 rounded-xl border border-dashed border-border bg-secondary/20 space-y-1.5">
+              <label className="block text-[10px] font-bold text-muted-foreground">
+                {isHi ? 'दस्तावेज़ संलग्न करें (आधार / राशन / फोटो / PDF)' : 'Attach Supporting Doc (Aadhaar / Photo / PDF)'}
+              </label>
+              <input
+                type="file"
+                accept="image/*,application/pdf,.pdf"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    setUploadingCertDoc(true);
+                    const fd = new FormData();
+                    if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+                      fd.append('document', file);
+                      const up = await api.post('/upload/document', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                      if (up.data?.url) setCertDocs((p) => [...p, { url: up.data.url, name: up.data.name || file.name }]);
+                    } else {
+                      fd.append('images', file);
+                      const up = await api.post('/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                      if (up.data?.urls?.[0]) setCertDocs((p) => [...p, { url: up.data.urls[0], name: file.name }]);
+                    }
+                    toast.success(isHi ? 'दस्तावेज़ अपलोड हुआ' : 'Document attached');
+                  } catch {
+                    toast.error('Upload failed');
+                  } finally {
+                    setUploadingCertDoc(false);
+                    e.target.value = '';
+                  }
+                }}
+                className="w-full text-[11px]"
+              />
+              {uploadingCertDoc && <p className="text-[10px] text-amber-600 font-semibold">{isHi ? 'अपलोड हो रहा...' : 'Uploading...'}</p>}
+              {certDocs.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {certDocs.map((d, i) => (
+                    <span key={d.url + i} className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700">✓ {d.name}</span>
+                  ))}
+                </div>
+              )}
+            </div>
             <button
               type="submit"
-              disabled={submittingCert}
+              disabled={submittingCert || uploadingCertDoc}
               className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
             >
               {submittingCert ? (isHi ? 'जमा हो रहा...' : 'Submitting...') : (isHi ? '+ आवेदन जमा करें' : '+ Submit Application')}
@@ -1029,6 +1082,15 @@ const PanchayatHub = () => {
                     <div>
                       <div className="text-xs font-bold text-foreground">{app.schemeOrCrop}</div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">{app.details || '—'}</div>
+                      {Array.isArray(app.documents) && app.documents.length > 0 && (
+                        <div className="flex flex-wrap gap-2 mt-1">
+                          {app.documents.map((d, di) => (
+                            <a key={d.url + di} href={d.url} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-indigo-600 hover:underline">
+                              📎 {d.name || 'Document'}
+                            </a>
+                          ))}
+                        </div>
+                      )}
                       {app.expertReply && (
                         <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
                           {isHi ? 'अधिकारी टिप्पणी:' : 'Officer Note:'} {app.expertReply}
@@ -1400,6 +1462,56 @@ const PanchayatHub = () => {
                   </div>
                 )}
               </div>
+
+              {/* Citizen Social Audit */}
+              <div className="p-3 rounded-xl bg-secondary/20 border border-border flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs">
+                  <div className="font-bold text-foreground">{isHi ? 'जनता सोशल ऑडिट (Social Audit)' : 'Citizen Social Audit'}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    ✓ {selectedWork.socialAudit?.verifiedCount || 0} {isHi ? 'सत्यापित' : 'Verified'} · ⚠ {selectedWork.socialAudit?.flaggedCount || 0} {isHi ? 'शिकायत' : 'Flagged'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { data } = await api.put(`/complaints/works/${selectedWork._id}/social-audit`, { action: 'verified' });
+                        if (data?.data) {
+                          setSelectedWork(data.data);
+                          setWorks((prev) => prev.map((x) => (x._id === data.data._id ? data.data : x)));
+                        }
+                        toast.success(isHi ? 'सत्यापन दर्ज हुआ!' : 'Verified!');
+                      } catch {
+                        toast.error('Failed');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ✓ {isHi ? 'काम सही है' : 'Verify Work'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const remark = window.prompt(isHi ? 'कमी या शिकायत लिखें:' : 'Describe issue with this work:');
+                      if (!remark) return;
+                      try {
+                        const { data } = await api.put(`/complaints/works/${selectedWork._id}/social-audit`, { action: 'flagged', remark });
+                        if (data?.data) {
+                          setSelectedWork(data.data);
+                          setWorks((prev) => prev.map((x) => (x._id === data.data._id ? data.data : x)));
+                        }
+                        toast.success(isHi ? 'सोशल ऑडिट टिप्पणी दर्ज हुई' : 'Issue flagged');
+                      } catch {
+                        toast.error('Failed');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ⚠ {isHi ? 'अधूरा / शिकायत' : 'Flag Issue'}
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         );
@@ -1440,6 +1552,56 @@ const PanchayatHub = () => {
                     {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3.5 h-3.5" />
                   </a>
                 )}
+              </div>
+
+              {/* Citizen Social Audit */}
+              <div className="p-3 rounded-xl bg-secondary/20 border border-border flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs">
+                  <div className="font-bold text-foreground">{isHi ? 'जनता सोशल ऑडिट (Social Audit)' : 'Citizen Social Audit'}</div>
+                  <div className="text-[11px] text-muted-foreground">
+                    ✓ {selectedWork.socialAudit?.verifiedCount || 0} {isHi ? 'सत्यापित' : 'Verified'} · ⚠ {selectedWork.socialAudit?.flaggedCount || 0} {isHi ? 'शिकायत' : 'Flagged'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { data } = await api.put(`/complaints/works/${selectedWork._id}/social-audit`, { action: 'verified' });
+                        if (data?.data) {
+                          setSelectedWork(data.data);
+                          setWorks((prev) => prev.map((x) => (x._id === data.data._id ? data.data : x)));
+                        }
+                        toast.success(isHi ? 'सत्यापन दर्ज हुआ!' : 'Verified!');
+                      } catch {
+                        toast.error('Failed');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ✓ {isHi ? 'काम सही है' : 'Verify Work'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const remark = window.prompt(isHi ? 'कमी या शिकायत लिखें:' : 'Describe issue with this work:');
+                      if (!remark) return;
+                      try {
+                        const { data } = await api.put(`/complaints/works/${selectedWork._id}/social-audit`, { action: 'flagged', remark });
+                        if (data?.data) {
+                          setSelectedWork(data.data);
+                          setWorks((prev) => prev.map((x) => (x._id === data.data._id ? data.data : x)));
+                        }
+                        toast.success(isHi ? 'सोशल ऑडिट टिप्पणी दर्ज हुई' : 'Issue flagged');
+                      } catch {
+                        toast.error('Failed');
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ⚠ {isHi ? 'अधूरा / शिकायत' : 'Flag Issue'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
