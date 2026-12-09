@@ -331,6 +331,7 @@ const WardPanel = ({ standalone = true }) => {
             title: `${c.ticketId || ''} · ${c.category || (isHi ? 'शिकायत' : 'Complaint')}`,
             meta: `${c.village || ''}${c.description ? ` — ${c.description}` : ''}`,
             badge: statusLabel(c.status),
+            onClick: () => setActiveTab('complaints'),
           }))}
           quickActions={[
             { label: isHi ? 'शिकायत सत्यापन' : 'Verify Complaints', onClick: () => setActiveTab('complaints') },

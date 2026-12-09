@@ -283,6 +283,7 @@ const StatePanel = ({ standalone = true }) => {
               title: `${c.ticketId || c._id} — ${c.district || c.village || (isHi ? 'ज़िला' : 'District')}`,
               meta: `${c.village || '—'} · ${c.category || '—'} · ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—'}`,
               badge: statusLabel(c.status),
+              onClick: () => setActiveTab('complaints'),
             }))}
             highlights={[
               { label: isHi ? 'निस्तारण दर' : 'Resolution Rate', value: `${resRate}%` },

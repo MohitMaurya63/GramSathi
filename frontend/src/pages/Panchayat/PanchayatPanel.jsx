@@ -1430,6 +1430,7 @@ const PanchayatPanel = ({ standalone = false }) => {
                 title: `${c.ticketId || c._id} — ${c.category || (isHi ? 'शिकायत' : 'Complaint')}`,
                 meta: `${c.wardNumber || '—'} · ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—'}`,
                 badge: statusLabel(c.status),
+                onClick: () => setActiveTab('complaints'),
               }))}
               highlights={[
                 { label: isHi ? 'शिकायत निस्तारण दर' : 'Complaint Resolution Rate', value: `${resolutionRate}%` },

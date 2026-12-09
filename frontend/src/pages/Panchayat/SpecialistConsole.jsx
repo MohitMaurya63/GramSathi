@@ -256,6 +256,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         title: isHi ? 'लेखपाल / राजस्व विश्लेषण रिपोर्ट' : 'Lekhpal / Revenue Analytics & Reports',
         subtitle: locationSub || (isHi ? 'राजस्व व भूमि सत्यापन सारांश' : 'Revenue & field verification summary'),
         filename: 'lekhpal-revenue-report',
+        completionPct: complaints.length > 0 ? Math.round((resolved / complaints.length) * 100) : 0,
         kpis: [
           { label: isHi ? 'कुल मामले' : 'Total Cases', value: complaints.length, tone: 'text-violet-600', onClick: () => setActiveTab('primary') },
           { label: isHi ? 'लंबित' : 'Submitted', value: submitted, tone: 'text-amber-600', onClick: () => setActiveTab('primary') },
@@ -268,6 +269,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
           title: `${c.ticketId || ''} · ${c.category || (isHi ? 'राजस्व' : 'Revenue')}`,
           meta: c.village || c.description || '',
           badge: c.status,
+          onClick: () => setActiveTab('primary'),
         })),
         quickActions: commonActions,
         highlights: [
@@ -307,6 +309,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         title: isHi ? 'CSC / जन सेवा केंद्र रिपोर्ट' : 'CSC / VLE Service Analytics & Reports',
         subtitle: locationSub || (isHi ? 'नागरिक आवेदन व योजना सारांश' : 'Citizen applications & schemes summary'),
         filename: 'csc-applications-report',
+        completionPct: cscApps.length > 0 ? Math.round((approved / cscApps.length) * 100) : 0,
         kpis: [
           { label: isHi ? 'कुल आवेदन' : 'Total Applications', value: cscApps.length, tone: 'text-violet-600', onClick: () => setActiveTab('primary') },
           { label: isHi ? 'लंबित' : 'Submitted', value: submitted, tone: 'text-amber-600', onClick: () => setActiveTab('primary') },
@@ -319,6 +322,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
           title: `${a.citizenName || ''} · ${a.schemeOrCrop || ''}`,
           meta: a.citizenMobile || a.details || '',
           badge: a.status,
+          onClick: () => setActiveTab('primary'),
         })),
         quickActions: commonActions,
         highlights: [
@@ -357,6 +361,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         title: isHi ? 'कृषि मित्र विश्लेषण एवं रिपोर्ट' : 'Krishi Expert Analytics & Reports',
         subtitle: locationSub || (isHi ? 'किसान फसल प्रश्न व सलाह सारांश' : 'Farmer crop queries & advisory summary'),
         filename: 'krishi-advisory-report',
+        completionPct: cropQueries.length > 0 ? Math.round((completed / cropQueries.length) * 100) : 0,
         kpis: [
           { label: isHi ? 'कुल प्रश्न' : 'Total Queries', value: cropQueries.length, tone: 'text-violet-600', onClick: () => setActiveTab('primary') },
           { label: isHi ? 'लंबित प्रश्न' : 'Pending Queries', value: pending, tone: 'text-amber-600', onClick: () => setActiveTab('primary') },
@@ -369,6 +374,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
           title: `${q.citizenName || ''} · ${q.schemeOrCrop || ''}`,
           meta: q.details || q.expertReply || '',
           badge: q.status,
+          onClick: () => setActiveTab('primary'),
         })),
         quickActions: commonActions,
         highlights: [
@@ -405,6 +411,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
       title: isHi ? 'आशा / स्वास्थ्य कार्यकर्ता रिपोर्ट' : 'ASHA / Health Worker Analytics & Reports',
       subtitle: locationSub || (isHi ? 'SOS अलर्ट व स्वास्थ्य सेवा सारांश' : 'SOS alerts & health camp summary'),
       filename: 'health-worker-sos-report',
+      completionPct: sosList.length > 0 ? Math.round((resolved / sosList.length) * 100) : 0,
       kpis: [
         { label: isHi ? 'कुल SOS अलर्ट' : 'Total SOS Alerts', value: sosList.length, tone: 'text-rose-600', onClick: () => setActiveTab('primary') },
         { label: isHi ? 'सक्रिय / लंबित' : 'Active / Pending', value: active, tone: 'text-amber-600', onClick: () => setActiveTab('primary') },
@@ -417,6 +424,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         title: s.emergencyType || 'Medical SOS',
         meta: s.address || s.village || '',
         badge: s.status || 'Active',
+        onClick: () => setActiveTab('primary'),
       })),
       quickActions: commonActions,
       highlights: [

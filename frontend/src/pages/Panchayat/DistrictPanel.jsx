@@ -517,6 +517,7 @@ const DistrictPanel = ({ standalone = false }) => {
               title: `${c.ticketId || c._id} — ${c.village || (isHi ? 'ग्राम पंचायत' : 'Gram Panchayat')}`,
               meta: `${c.category || '—'} · ${c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-IN') : '—'}`,
               badge: statusLabel(c.status),
+              onClick: () => setActiveTab('complaints'),
             }))}
             highlights={[
               { label: isHi ? 'निस्तारण दर' : 'Resolution Rate', value: `${resRate}%` },
