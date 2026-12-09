@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ShieldCheck, CheckCircle2, Clock, AlertCircle, ExternalLink, Megaphone, Search, RefreshCw,
-  LayoutDashboard, BarChart3, FileSpreadsheet
+  LayoutDashboard, BarChart3, FileSpreadsheet, Hammer, Plus
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -35,21 +35,32 @@ const WardPanel = ({ standalone = true }) => {
   const [stats, setStats] = useState({ total: 0, submitted: 0, inProgress: 0, resolved: 0 });
   const [complaints, setComplaints] = useState([]);
   const [notices, setNotices] = useState([]);
+  const [works, setWorks] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [verifyRemarks, setVerifyRemarks] = useState({});
   const [verifyingId, setVerifyingId] = useState(null);
+  const [newIssueOpen, setNewIssueOpen] = useState(false);
+  const [issueCategory, setIssueCategory] = useState('Water / Handpump');
+  const [issueDesc, setIssueDesc] = useState('');
+  const [issueCitizenName, setIssueCitizenName] = useState('');
+  const [savingIssue, setSavingIssue] = useState(false);
 
   const loadWard = useCallback(async () => {
     try {
       setLoading(true);
       const res = await api.get('/complaints/my-panchayat');
-      setOfficer(res.data?.officer || null);
+      const off = res.data?.officer || null;
+      setOfficer(off);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || { total: 0, submitted: 0, inProgress: 0, resolved: 0 });
       const list = res.data?.data || [];
       setComplaints(list);
       setNotices(res.data?.notices || []);
+      if (off?.village) {
+        const wRes = await api.get(`/complaints/works?village=${encodeURIComponent(off.village)}`).catch(() => ({ data: { data: [] } }));
+        setWorks(wRes.data?.data || []);
+      }
       const r = {};
       list.forEach((c) => { r[c._id] = c.wardVerification?.remark || ''; });
       setVerifyRemarks(r);
@@ -94,6 +105,7 @@ const WardPanel = ({ standalone = true }) => {
   const navItems = [
     { id: 'dashboard', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
     { id: 'complaints', label: isHi ? 'शिकायत सत्यापन' : 'Ground Verification', count: stats.total, icon: ShieldCheck },
+    { id: 'works', label: isHi ? 'वार्ड विकास कार्य' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'notices', label: isHi ? 'पंचायत सूचनाएं' : 'Panchayat Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
     { id: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports', count: null, icon: FileSpreadsheet },
@@ -236,7 +248,76 @@ const WardPanel = ({ standalone = true }) => {
               <option value="In Progress">{isHi ? 'प्रगति पर' : 'In Progress'}</option>
               <option value="Resolved">{isHi ? 'निस्तारित' : 'Resolved'}</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setNewIssueOpen((v) => !v)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {isHi ? 'समस्या दर्ज करें' : 'Log Citizen Issue'}
+            </button>
           </div>
+
+          {newIssueOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!issueDesc.trim()) return;
+                try {
+                  setSavingIssue(true);
+                  await api.post('/complaints', {
+                    category: issueCategory,
+                    description: issueDesc.trim(),
+                    reporterName: issueCitizenName.trim() || (officer?.name ? `${officer.name} (Ward Member)` : 'Ward Member'),
+                    village: officer?.village || '',
+                    block: officer?.block || '',
+                    district: officer?.district || '',
+                    state: officer?.state || '',
+                    wardNumber: officer?.wardNumber || '',
+                  });
+                  toast.success(isHi ? 'वार्ड समस्या दर्ज हो गई!' : 'Ward issue logged!');
+                  setIssueDesc('');
+                  setIssueCitizenName('');
+                  setNewIssueOpen(false);
+                  loadWard();
+                } catch (err) {
+                  toast.error(err.response?.data?.message || (isHi ? 'दर्ज नहीं हो सकी' : 'Failed to log issue'));
+                } finally {
+                  setSavingIssue(false);
+                }
+              }}
+              className="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/30 space-y-2"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <select value={issueCategory} onChange={(e) => setIssueCategory(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border">
+                  <option value="Water / Handpump">{isHi ? 'पेयजल / हैंडपंप' : 'Water / Handpump'}</option>
+                  <option value="Road / Kharanja">{isHi ? 'सड़क / खड़ंजा' : 'Road / Kharanja'}</option>
+                  <option value="Electricity / Streetlight">{isHi ? 'बिजली / स्ट्रीटलाइट' : 'Electricity / Streetlight'}</option>
+                  <option value="Sanitation / Nali">{isHi ? 'सफाई / नाली' : 'Sanitation / Nali'}</option>
+                </select>
+                <input
+                  type="text"
+                  value={issueCitizenName}
+                  onChange={(e) => setIssueCitizenName(e.target.value)}
+                  placeholder={isHi ? 'ग्रामीण का नाम (वैकल्पिक)' : 'Villager name (optional)'}
+                  className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border"
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={issueDesc}
+                  onChange={(e) => setIssueDesc(e.target.value)}
+                  placeholder={isHi ? 'समस्या का विवरण लिखें...' : 'Describe the ward issue...'}
+                  className="flex-1 px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border"
+                  required
+                />
+                <button type="submit" disabled={savingIssue} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                  {savingIssue ? '...' : (isHi ? 'दर्ज करें' : 'Submit')}
+                </button>
+              </div>
+            </form>
+          )}
 
           {filteredComplaints.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
@@ -291,6 +372,44 @@ const WardPanel = ({ standalone = true }) => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'works' && (
+        <div className="bg-card rounded-xl border border-border p-3 shadow-xs space-y-2.5">
+          <div className="text-xs font-extrabold uppercase tracking-wider text-foreground border-b border-border/60 pb-2">
+            {isHi ? `वार्ड व पंचायत विकास कार्य (${works.length})` : `Ward & Panchayat Vikas Karya (${works.length})`}
+          </div>
+          {works.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई विकास कार्य दर्ज नहीं है।' : 'No development works logged yet.'}</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {works.map((w) => {
+                const gallery = Array.from(new Set([...(Array.isArray(w.photos) ? w.photos : []), ...(w.imageUrl ? [w.imageUrl] : [])].filter(Boolean)));
+                return (
+                  <div key={w._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-1.5">
+                    <div className="flex justify-between text-xs font-bold text-foreground gap-2">
+                      <span className="truncate">{w.title}</span>
+                      <span className="text-emerald-600 shrink-0">₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">{w.wardNumber || w.category} · {w.progress || 0}% ({w.status})</div>
+                    <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-600" style={{ width: `${w.progress || 0}%` }} />
+                    </div>
+                    {gallery.length > 0 && (
+                      <div className="flex items-center gap-1.5 overflow-x-auto pt-1">
+                        {gallery.map((imgUrl, idx) => (
+                          <a key={imgUrl + idx} href={imgUrl} target="_blank" rel="noreferrer" className="shrink-0 w-10 h-10 rounded-lg overflow-hidden border border-border">
+                            <img src={imgUrl} alt={`${w.title} ${idx + 1}`} className="w-full h-full object-cover" />
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

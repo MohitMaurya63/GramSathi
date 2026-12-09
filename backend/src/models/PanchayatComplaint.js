@@ -33,6 +33,10 @@ const panchayatComplaintSchema = new mongoose.Schema({
   officerRemark: { type: String, trim: true, default: '' },
   resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   resolvedAt: { type: Date },
+  citizenRating: { type: Number, min: 1, max: 5, default: null },
+  citizenFeedback: { type: String, trim: true, default: '' },
+  reopenCount: { type: Number, default: 0 },
+  reopenedAt: { type: Date },
 }, { timestamps: true });
 
 panchayatComplaintSchema.index({ state: 1, district: 1, village: 1, status: 1 });

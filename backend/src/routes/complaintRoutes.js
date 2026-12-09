@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const PanchayatComplaint = require('../models/PanchayatComplaint');
 const PanchayatWork = require('../models/PanchayatWork');
+const GramSabhaMeeting = require('../models/GramSabhaMeeting');
+const PanchayatFundEntry = require('../models/PanchayatFundEntry');
 const Announcement = require('../models/Announcement');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
@@ -1067,10 +1069,10 @@ router.put('/meta', auth, authorize('panchayat_admin', 'sachiv', 'district_admin
 // 7. CSC APPLICATIONS & KRISHI CROP QUERIES
 // ==========================================
 
-router.get('/csc-applications', auth, authorize('csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.get('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const user = await User.findById(req.userData.userId).select('role village block district state').lean();
   const query = { logType: 'csc_application' };
-  if (user?.role === 'csc_operator') query.createdBy = req.userData.userId;
+  if (user?.role === 'user' || user?.role === 'csc_operator') query.createdBy = req.userData.userId;
   else if (user?.role === 'panchayat_admin' && user.village) query.village = exactRx(user.village);
   else if (user?.role === 'block_admin' && user.block) {
     query.block = exactRx(user.block);
@@ -1082,30 +1084,32 @@ router.get('/csc-applications', auth, authorize('csc_operator', 'panchayat_admin
   res.status(200).json({ data });
 }));
 
-router.post('/csc-applications', auth, authorize('csc_operator', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const user = await User.findById(req.userData.userId).select('village block district state').lean();
-  const { citizenName, citizenMobile, schemeOrCrop, details } = req.body;
-  if (!citizenName || !schemeOrCrop) {
-    return res.status(400).json({ message: 'Citizen name and scheme name are required' });
+router.post('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userData.userId).select('name mobile village block district state').lean();
+  const { citizenName, citizenMobile, schemeOrCrop, details, village, district, state, block } = req.body;
+  const finalName = (citizenName || user?.name || '').trim();
+  const finalMobile = (citizenMobile || user?.mobile || '').trim();
+  if (!finalName || !schemeOrCrop) {
+    return res.status(400).json({ message: 'Citizen name and scheme/certificate name are required' });
   }
   const doc = await CitizenServiceLog.create({
     logType: 'csc_application',
-    citizenName,
-    citizenMobile,
-    schemeOrCrop,
-    details,
+    citizenName: finalName,
+    citizenMobile: finalMobile,
+    schemeOrCrop: String(schemeOrCrop).trim(),
+    details: (details || '').trim(),
     status: 'Submitted',
-    village: user?.village || '',
-    block: user?.block || '',
-    district: user?.district || '',
-    state: user?.state || '',
+    village: (village || user?.village || '').trim(),
+    block: (block || user?.block || '').trim(),
+    district: (district || user?.district || '').trim(),
+    state: (state || user?.state || '').trim(),
     createdBy: req.userData.userId,
     handledBy: req.userData.userId,
   });
-  res.status(201).json({ data: doc, message: 'CSC application logged' });
+  res.status(201).json({ data: doc, message: 'Application submitted successfully' });
 }));
 
-router.put('/csc-applications/:id', auth, authorize('csc_operator', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.put('/csc-applications/:id', auth, authorize('csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const { status, expertReply } = req.body;
   const filter = { _id: req.params.id, logType: 'csc_application' };
   if (req.userData.role === 'csc_operator') filter.createdBy = req.userData.userId;
@@ -1115,7 +1119,135 @@ router.put('/csc-applications/:id', auth, authorize('csc_operator', 'admin', 'su
     { new: true }
   );
   if (!doc) return res.status(404).json({ message: 'Application not found' });
-  res.status(200).json({ data: doc });
+  res.status(200).json({ data: doc, message: 'Application updated' });
+}));
+
+// ==========================================
+// 8. CITIZEN FEEDBACK / REOPEN COMPLAINT
+// ==========================================
+
+router.put('/:id/feedback', optionalAuth, asyncHandler(async (req, res) => {
+  const { action, rating, feedback } = req.body;
+  const complaint = await PanchayatComplaint.findById(req.params.id);
+  if (!complaint) return res.status(404).json({ message: 'Complaint not found' });
+
+  if (action === 'reopen') {
+    if (complaint.status !== 'Resolved') {
+      return res.status(400).json({ message: 'Only resolved complaints can be reopened' });
+    }
+    complaint.status = 'Submitted';
+    complaint.reopenCount = (complaint.reopenCount || 0) + 1;
+    complaint.reopenedAt = new Date();
+    if (feedback) complaint.citizenFeedback = String(feedback).trim();
+    await complaint.save();
+    return res.status(200).json({ data: complaint, message: 'Complaint reopened for re-inspection' });
+  }
+
+  const numRating = Number(rating);
+  if (!Number.isFinite(numRating) || numRating < 1 || numRating > 5) {
+    return res.status(400).json({ message: 'Rating must be between 1 and 5' });
+  }
+  complaint.citizenRating = numRating;
+  if (feedback !== undefined) complaint.citizenFeedback = String(feedback).trim();
+  await complaint.save();
+  res.status(200).json({ data: complaint, message: 'Thank you for your feedback' });
+}));
+
+// ==========================================
+// 9. GRAM SABHA MEETINGS & RESOLUTIONS
+// ==========================================
+
+router.get('/gram-sabha', asyncHandler(async (req, res) => {
+  const { village, district, state } = req.query;
+  const query = {};
+  if (state) query.state = exactRx(state);
+  if (district) query.district = exactRx(district);
+  if (village) query.village = exactRx(village);
+  const meetings = await GramSabhaMeeting.find(query).sort({ meetingDate: -1 }).limit(30).lean();
+  res.status(200).json({ data: meetings });
+}));
+
+router.post('/gram-sabha', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { title, agenda, meetingDate, venue, village, district, state, block } = req.body;
+  if (!title || !meetingDate) return res.status(400).json({ message: 'Meeting title and date are required' });
+  const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
+  const targetVillage = ['panchayat_admin', 'sachiv'].includes(officer.role) ? officer.village : (village || officer.village || '');
+  if (!targetVillage) return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+
+  const doc = await GramSabhaMeeting.create({
+    title: title.trim(),
+    agenda: (agenda || '').trim(),
+    meetingDate: new Date(meetingDate),
+    venue: (venue || 'Panchayat Bhawan').trim(),
+    state: (state || officer.state || '').trim(),
+    district: (district || officer.district || '').trim(),
+    block: (block || officer.block || '').trim(),
+    village: targetVillage.trim(),
+    createdBy: req.userData.userId,
+  });
+  res.status(201).json({ data: doc, message: 'Gram Sabha meeting scheduled' });
+}));
+
+router.put('/gram-sabha/:id', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { status, resolutions, attendanceCount } = req.body;
+  const doc = await GramSabhaMeeting.findByIdAndUpdate(
+    req.params.id,
+    {
+      $set: {
+        ...(status ? { status } : {}),
+        ...(resolutions !== undefined ? { resolutions: String(resolutions).trim() } : {}),
+        ...(attendanceCount !== undefined ? { attendanceCount: Number(attendanceCount) || 0 } : {}),
+      },
+    },
+    { new: true }
+  );
+  if (!doc) return res.status(404).json({ message: 'Meeting not found' });
+  res.status(200).json({ data: doc, message: 'Gram Sabha record updated' });
+}));
+
+// ==========================================
+// 10. PANCHAYAT FUND LEDGER (GRANTS vs EXPENDITURE)
+// ==========================================
+
+router.get('/funds', asyncHandler(async (req, res) => {
+  const { village, district, state } = req.query;
+  const query = {};
+  if (state) query.state = exactRx(state);
+  if (district) query.district = exactRx(district);
+  if (village) query.village = exactRx(village);
+  const entries = await PanchayatFundEntry.find(query).sort({ entryDate: -1 }).limit(100).lean();
+  const totalGrants = entries.filter((e) => e.entryType === 'grant_received').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  const totalSpent = entries.filter((e) => e.entryType === 'expenditure').reduce((s, e) => s + (Number(e.amount) || 0), 0);
+  res.status(200).json({
+    data: entries,
+    summary: { totalGrants, totalSpent, balance: totalGrants - totalSpent },
+  });
+}));
+
+router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { entryType, title, schemeSource, amount, referenceNo, entryDate, remarks, village, district, state, block } = req.body;
+  if (!['grant_received', 'expenditure'].includes(entryType) || !title || !(Number(amount) >= 0)) {
+    return res.status(400).json({ message: 'Valid entryType, title, and amount are required' });
+  }
+  const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
+  const targetVillage = ['panchayat_admin', 'sachiv'].includes(officer.role) ? officer.village : (village || officer.village || '');
+  if (!targetVillage) return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+
+  const doc = await PanchayatFundEntry.create({
+    entryType,
+    title: title.trim(),
+    schemeSource: (schemeSource || '15th Finance Commission').trim(),
+    amount: Number(amount),
+    referenceNo: (referenceNo || '').trim(),
+    entryDate: entryDate ? new Date(entryDate) : new Date(),
+    remarks: (remarks || '').trim(),
+    state: (state || officer.state || '').trim(),
+    district: (district || officer.district || '').trim(),
+    block: (block || officer.block || '').trim(),
+    village: targetVillage.trim(),
+    createdBy: req.userData.userId,
+  });
+  res.status(201).json({ data: doc, message: 'Fund ledger entry recorded' });
 }));
 
 router.get('/crop-queries', auth, authorize('user', 'krishi_expert', 'admin', 'super_admin'), asyncHandler(async (req, res) => {

@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Camera, MapPin, Navigation,
   CheckCircle2, Clock, AlertCircle, Search, ExternalLink, Megaphone, ShieldCheck,
-  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus, Printer, Calendar, Image as ImageIcon
+  Mic, MicOff, Hammer, Users, Phone, X, Share2, Crosshair, Plus, Printer, Calendar, Image as ImageIcon,
+  Star, RotateCcw, FileCheck2
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -41,7 +42,7 @@ const PanchayatHub = () => {
   const isOfficer = ['panchayat_admin', 'sachiv', 'admin', 'super_admin'].includes(user?.role);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const VALID_TABS = ['complaints', 'notices', 'works', 'officials'];
+  const VALID_TABS = ['complaints', 'notices', 'works', 'gram-sabha', 'certificates', 'officials'];
   const urlTab = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState(VALID_TABS.includes(urlTab) ? urlTab : 'complaints');
   const [selectedWork, setSelectedWork] = useState(null);
@@ -66,6 +67,12 @@ const PanchayatHub = () => {
   const [loadingNotices, setLoadingNotices] = useState(true);
   const [works, setWorks] = useState([]);
   const [officials, setOfficials] = useState([]);
+  const [meetings, setMeetings] = useState([]);
+  const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [certApps, setCertApps] = useState([]);
+  const [certType, setCertType] = useState('Pariwar Register Nakal');
+  const [certDetails, setCertDetails] = useState('');
+  const [submittingCert, setSubmittingCert] = useState(false);
   const [listening, setListening] = useState(false);
 
   const [locModalOpen, setLocModalOpen] = useState(false);
@@ -195,12 +202,16 @@ const PanchayatHub = () => {
 
     const fetchWorksAndOfficials = async () => {
       try {
-        const [worksList, dirList] = await Promise.all([
+        const [worksList, dirList, sabhaRes, fundsRes] = await Promise.all([
           fetchWithFallback('/complaints/works'),
           fetchWithFallback('/complaints/directory'),
+          fetchWithFallback('/complaints/gram-sabha').catch(() => []),
+          api.get(`/complaints/funds?${scopeParams.toString()}`).catch(() => ({ data: { summary: { totalGrants: 0, totalSpent: 0, balance: 0 } } })),
         ]);
         setWorks(worksList);
         setOfficials(dirList);
+        setMeetings(Array.isArray(sabhaRes) ? sabhaRes : []);
+        if (fundsRes.data?.summary) setFundSummary(fundsRes.data.summary);
         const targetWorkId = searchParams.get('workId');
         if (targetWorkId) {
           const found = worksList.find((w) => String(w._id) === String(targetWorkId));
@@ -209,9 +220,20 @@ const PanchayatHub = () => {
       } catch {}
     };
 
+    const fetchCertApps = async () => {
+      if (!user) return;
+      try {
+        const res = await api.get('/complaints/csc-applications');
+        setCertApps(res.data?.data || []);
+      } catch {
+        setCertApps([]);
+      }
+    };
+
     fetchNotices();
     fetchComplaints();
     fetchWorksAndOfficials();
+    fetchCertApps();
   }, [activeState, activeDistrict, userVillage, isHi]);
 
   const startHindiVoice = () => {
@@ -486,6 +508,8 @@ const PanchayatHub = () => {
             { id: 'complaints', label: isHi ? `शिकायतें (${complaints.length})` : `Complaints (${complaints.length})`, icon: MessageSquareWarning },
             { id: 'notices', label: isHi ? `सूचना पट्ट (${notices.length})` : `Notices (${notices.length})`, icon: Megaphone },
             { id: 'works', label: isHi ? `विकास कार्य (${works.length})` : `Vikas Karya (${works.length})`, icon: Hammer },
+            { id: 'gram-sabha', label: isHi ? `ग्राम सभा (${meetings.length})` : `Gram Sabha (${meetings.length})`, icon: Calendar },
+            { id: 'certificates', label: isHi ? `प्रमाण-पत्र (${certApps.length})` : `Certificates (${certApps.length})`, icon: FileCheck2 },
             { id: 'officials', label: isHi ? `अधिकारी (${officials.length})` : `Officials (${officials.length})`, icon: Users },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -651,6 +675,48 @@ const PanchayatHub = () => {
                       <img src={c.photo} alt="Issue evidence" className="w-full max-h-36 object-cover rounded-lg border border-border" />
                     )}
 
+                    {c.status === 'Resolved' && c._id && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-secondary/40 border border-border/60 text-[11px]">
+                        <div className="flex items-center gap-1">
+                          <span className="font-semibold text-muted-foreground mr-1">{isHi ? 'संतुष्टि रेटिंग:' : 'Rate Resolution:'}</span>
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  const { data } = await api.put(`/complaints/${c._id}/feedback`, { rating: star });
+                                  setComplaints((prev) => prev.map((it) => (it._id === c._id ? { ...it, citizenRating: data.data?.citizenRating ?? star } : it)));
+                                  toast.success(isHi ? 'रेटिंग के लिए धन्यवाद!' : 'Rating saved!');
+                                } catch {
+                                  toast.error(isHi ? 'रेटिंग सेव नहीं हुई' : 'Failed to save rating');
+                                }
+                              }}
+                              className="cursor-pointer p-0.5"
+                              title={`${star} Star`}
+                            >
+                              <Star className={`w-3.5 h-3.5 ${(c.citizenRating || 0) >= star ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'}`} />
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              const { data } = await api.put(`/complaints/${c._id}/feedback`, { action: 'reopen', feedback: 'Reopened by citizen for re-inspection' });
+                              setComplaints((prev) => prev.map((it) => (it._id === c._id ? { ...it, status: data.data?.status || 'Submitted', reopenCount: (it.reopenCount || 0) + 1 } : it)));
+                              toast.success(isHi ? 'शिकायत पुनः खोली गई!' : 'Complaint reopened for re-inspection!');
+                            } catch {
+                              toast.error(isHi ? 'पुनः खोलने में त्रुटि' : 'Failed to reopen');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-500/10 text-rose-600 font-bold text-[10px] hover:bg-rose-500/20 cursor-pointer"
+                        >
+                          <RotateCcw className="w-3 h-3" /> {isHi ? 'काम नहीं हुआ? Reopen करें' : 'Not fixed? Reopen'}
+                        </button>
+                      </div>
+                    )}
+
                     <div className="flex items-center justify-between pt-1.5 border-t border-border/50 text-[10px]">
                       {c.gps ? (
                         <a href={`https://maps.google.com/?q=${c.gps.lat},${c.gps.lng}`} target="_blank" rel="noreferrer" className="text-sky-600 font-bold hover:underline inline-flex items-center gap-1">
@@ -786,6 +852,168 @@ const PanchayatHub = () => {
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* TAB 3B: GRAM SABHA MEETINGS & FUND TRANSPARENCY */}
+      {activeTab === 'gram-sabha' && (
+        <div className="space-y-3">
+          <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2 mb-2.5">
+              {isHi ? 'ग्राम पंचायत निधि व खर्च पारदर्शिता (Fund Ledger)' : 'Gram Panchayat Fund & Expenditure Transparency'}
+            </h2>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल प्राप्त अनुदान' : 'Total Grants'}</div>
+                <div className="text-sm font-black text-emerald-700 dark:text-emerald-400">₹{Number(fundSummary.totalGrants || 0).toLocaleString('en-IN')}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल खर्च' : 'Total Spent'}</div>
+                <div className="text-sm font-black text-amber-700 dark:text-amber-400">₹{Number(fundSummary.totalSpent || 0).toLocaleString('en-IN')}</div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-sky-500/10 border border-sky-500/20">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'शेष राशि' : 'Balance'}</div>
+                <div className="text-sm font-black text-sky-700 dark:text-sky-400">₹{Number(fundSummary.balance || 0).toLocaleString('en-IN')}</div>
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+              {isHi ? 'ग्राम सभा बैठक व पारित प्रस्ताव (Resolutions)' : 'Gram Sabha Meetings & Passed Resolutions'}
+            </h2>
+            {meetings.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+                {isHi ? 'इस ग्राम पंचायत की कोई ग्राम सभा बैठक अभी दर्ज नहीं है।' : 'No Gram Sabha meetings scheduled or recorded yet.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {meetings.map((m) => (
+                  <div key={m._id} className="p-3 rounded-xl bg-secondary/20 border border-border space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-xs font-extrabold text-foreground">{m.title}</h3>
+                        <p className="text-[10px] text-muted-foreground">
+                          {new Date(m.meetingDate).toLocaleDateString('en-IN')} · {m.venue || 'Panchayat Bhawan'}
+                          {m.attendanceCount > 0 ? ` · ${m.attendanceCount} ${isHi ? 'उपस्थित' : 'attended'}` : ''}
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                        {m.status}
+                      </span>
+                    </div>
+                    {m.agenda && <p className="text-[11px] text-muted-foreground"><strong className="text-foreground">{isHi ? 'एजेंडा:' : 'Agenda:'}</strong> {m.agenda}</p>}
+                    {m.resolutions && (
+                      <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-800 dark:text-emerald-300">
+                        <strong>{isHi ? 'पारित प्रस्ताव: ' : 'Passed Resolutions: '}</strong>{m.resolutions}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3C: CITIZEN CERTIFICATE & SCHEME APPLICATIONS */}
+      {activeTab === 'certificates' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!user) {
+                toast.error(isHi ? 'आवेदन करने के लिए कृपया लॉगिन करें' : 'Please login to apply');
+                return;
+              }
+              try {
+                setSubmittingCert(true);
+                const { data } = await api.post('/complaints/csc-applications', {
+                  schemeOrCrop: certType,
+                  details: certDetails.trim(),
+                  village: userVillage || user.village || '',
+                  block: activeBlock || user.block || '',
+                  district: activeDistrict || user.district || '',
+                  state: activeState || user.state || '',
+                });
+                if (data?.data) setCertApps((prev) => [data.data, ...prev]);
+                setCertDetails('');
+                toast.success(isHi ? 'आवेदन सफलतापूर्वक जमा हुआ!' : 'Application submitted!');
+              } catch (err) {
+                toast.error(err.response?.data?.message || (isHi ? 'आवेदन जमा नहीं हो सका' : 'Failed to submit application'));
+              } finally {
+                setSubmittingCert(false);
+              }
+            }}
+            className="lg:col-span-5 bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5 h-fit"
+          >
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+              {isHi ? 'प्रमाण-पत्र / योजना आवेदन करें' : 'Apply for Panchayat Certificate / Scheme'}
+            </h2>
+            <div>
+              <label className="block text-[10px] font-bold text-muted-foreground uppercase mb-1">{isHi ? 'सेवा चुनें' : 'Select Service'}</label>
+              <select
+                value={certType}
+                onChange={(e) => setCertType(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs rounded-xl bg-background border border-border text-foreground"
+              >
+                <option value="Pariwar Register Nakal">{isHi ? 'परिवार रजिस्टर नकल (Pariwar Nakal)' : 'Pariwar Register Nakal'}</option>
+                <option value="Niwas / Residence Verification">{isHi ? 'निवास प्रमाण-पत्र सत्यापन (Residence)' : 'Niwas / Residence Verification'}</option>
+                <option value="Birth / Death Registration">{isHi ? 'जन्म / मृत्यु पंजीकरण (Birth / Death)' : 'Birth / Death Registration'}</option>
+                <option value="PM Awas / Pension Support">{isHi ? 'पीएम आवास / पेंशन सहायता' : 'PM Awas / Pension Support'}</option>
+                <option value="Ration Card Modification">{isHi ? 'राशन कार्ड संशोधन' : 'Ration Card Modification'}</option>
+              </select>
+            </div>
+            <textarea
+              rows={3}
+              value={certDetails}
+              onChange={(e) => setCertDetails(e.target.value)}
+              placeholder={isHi ? 'परिवार के मुखिया का नाम, वार्ड नंबर या विवरण लिखें...' : 'Enter applicant details, ward no. or remarks...'}
+              className="w-full px-2.5 py-2 text-xs rounded-xl bg-background border border-border text-foreground"
+              required
+            />
+            <button
+              type="submit"
+              disabled={submittingCert}
+              className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+            >
+              {submittingCert ? (isHi ? 'जमा हो रहा...' : 'Submitting...') : (isHi ? '+ आवेदन जमा करें' : '+ Submit Application')}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2">
+              {isHi ? `मेरे आवेदन (${certApps.length})` : `My Applications (${certApps.length})`}
+            </h2>
+            {!user ? (
+              <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+                {isHi ? 'अपने आवेदन देखने और नया आवेदन करने के लिए लॉगिन करें।' : 'Please log in to submit and track your applications.'}
+              </div>
+            ) : certApps.length === 0 ? (
+              <div className="py-8 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+                {isHi ? 'अभी कोई आवेदन जमा नहीं है।' : 'No applications submitted yet.'}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {certApps.map((app) => (
+                  <div key={app._id} className="p-3 rounded-xl bg-secondary/20 border border-border flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-foreground">{app.schemeOrCrop}</div>
+                      <div className="text-[11px] text-muted-foreground mt-0.5">{app.details || '—'}</div>
+                      {app.expertReply && (
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-1">
+                          {isHi ? 'अधिकारी टिप्पणी:' : 'Officer Note:'} {app.expertReply}
+                        </div>
+                      )}
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">
+                      {app.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

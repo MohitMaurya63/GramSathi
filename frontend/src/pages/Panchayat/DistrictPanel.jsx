@@ -53,6 +53,11 @@ const DistrictPanel = ({ standalone = false }) => {
   const [blocks, setBlocks] = useState([]);
   const [cscApps, setCscApps] = useState([]);
   const [updatingWorkId, setUpdatingWorkId] = useState(null);
+  const [newWorkTitle, setNewWorkTitle] = useState('');
+  const [newWorkVillage, setNewWorkVillage] = useState('');
+  const [newWorkBudget, setNewWorkBudget] = useState('');
+  const [newWorkCategory, setNewWorkCategory] = useState('Road / Kharanja');
+  const [savingNewWork, setSavingNewWork] = useState(false);
 
   // Assign Officer Form
   const [assignEmail, setAssignEmail] = useState('');
@@ -552,6 +557,46 @@ const DistrictPanel = ({ standalone = false }) => {
               </div>
             </div>
 
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!newWorkTitle.trim() || !newWorkVillage.trim()) {
+                  toast.error(isHi ? 'कार्य का नाम और ग्राम पंचायत आवश्यक है' : 'Work title and Gram Panchayat are required');
+                  return;
+                }
+                try {
+                  setSavingNewWork(true);
+                  await api.post('/complaints/works', {
+                    title: newWorkTitle.trim(),
+                    village: newWorkVillage.trim(),
+                    category: newWorkCategory,
+                    budget: Number(newWorkBudget) || 0,
+                    district: officer?.district || '',
+                    state: officer?.state || '',
+                    progress: 0,
+                    status: 'Planned',
+                  });
+                  toast.success(isHi ? 'ज़िला विकास कार्य स्वीकृत!' : 'District work sanctioned!');
+                  setNewWorkTitle('');
+                  setNewWorkVillage('');
+                  setNewWorkBudget('');
+                  loadData();
+                } catch (err) {
+                  toast.error(err.response?.data?.message || (isHi ? 'स्वीकृति विफल' : 'Failed to sanction work'));
+                } finally {
+                  setSavingNewWork(false);
+                }
+              }}
+              className="bg-card rounded-xl border border-border p-3 grid grid-cols-1 sm:grid-cols-5 gap-2 items-center"
+            >
+              <input type="text" value={newWorkTitle} onChange={(e) => setNewWorkTitle(e.target.value)} placeholder={isHi ? '+ नया ज़िला कार्य स्वीकृत करें' : '+ Sanction new district work title'} className="sm:col-span-2 px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+              <input type="text" value={newWorkVillage} onChange={(e) => setNewWorkVillage(e.target.value)} placeholder={isHi ? 'ग्राम पंचायत' : 'Gram Panchayat'} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+              <input type="number" min="0" value={newWorkBudget} onChange={(e) => setNewWorkBudget(e.target.value)} placeholder={isHi ? 'बजट (₹)' : 'Budget (₹)'} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+              <button type="submit" disabled={savingNewWork} className="py-1.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+                {savingNewWork ? '...' : (isHi ? 'स्वीकृत करें' : 'Sanction Work')}
+              </button>
+            </form>
+
             {works.length === 0 ? (
               <div className="bg-card rounded-xl border border-border p-8 text-center text-xs text-muted-foreground">
                 {isHi ? 'ज़िले में अभी कोई विकास कार्य दर्ज नहीं है।' : 'No development works logged in this district yet.'}
@@ -620,14 +665,39 @@ const DistrictPanel = ({ standalone = false }) => {
           {cscApps.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई आवेदन दर्ज नहीं है।' : 'No CSC / scheme applications logged in this district yet.'}</div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {cscApps.map((app) => (
-                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || app.block || '—'}</div>
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || app.block || '—'}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/50">
+                    {['In Review', 'Approved', 'Rejected'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={app.status === st}
+                        onClick={async () => {
+                          try {
+                            await api.put(`/complaints/csc-applications/${app._id}`, { status: st });
+                            toast.success(`Application ${st}`);
+                            loadData();
+                          } catch {
+                            toast.error(isHi ? 'अपडेट विफल' : 'Update failed');
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          app.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>

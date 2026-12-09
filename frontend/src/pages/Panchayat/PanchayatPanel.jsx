@@ -12,7 +12,7 @@ import {
   AlertCircle, Search, MapPin, Trash2, RefreshCw, ExternalLink, Send,
   Users, UserPlus, Hammer, FileSpreadsheet, Phone, ShieldCheck,
   TrendingUp, Plus, X, Download, Menu, Sun, Moon, LogOut, User, Home,
-  LayoutDashboard, BarChart3, Camera, Image as ImageIcon
+  LayoutDashboard, BarChart3, Camera, Image as ImageIcon, Calendar, Wallet, FileCheck2
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -108,6 +108,26 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [savingWork, setSavingWork] = useState(false);
   const [updatingWorkId, setUpdatingWorkId] = useState(null);
 
+  // Gram Sabha Meetings, Fund Ledger, Certificate/CSC Requests
+  const [meetings, setMeetings] = useState([]);
+  const [meetingTitle, setMeetingTitle] = useState('');
+  const [meetingDate, setMeetingDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [meetingVenue, setMeetingVenue] = useState('Panchayat Bhawan');
+  const [meetingAgenda, setMeetingAgenda] = useState('');
+  const [savingMeeting, setSavingMeeting] = useState(false);
+
+  const [fundEntries, setFundEntries] = useState([]);
+  const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [fundType, setFundType] = useState('grant_received');
+  const [fundTitle, setFundTitle] = useState('');
+  const [fundSource, setFundSource] = useState('15th Finance Commission');
+  const [fundAmount, setFundAmount] = useState('');
+  const [savingFund, setSavingFund] = useState(false);
+
+  const [certApps, setCertApps] = useState([]);
+  const [certNotes, setCertNotes] = useState({});
+  const [updatingCertId, setUpdatingCertId] = useState(null);
+
   const loadPanel = useCallback(async () => {
     try {
       setLoading(true);
@@ -138,14 +158,21 @@ const PanchayatPanel = ({ standalone = false }) => {
       if (off?.district) metaParams.set('district', off.district);
       if (off?.village) metaParams.set('village', off.village);
 
-      const [wRes, vRes, mRes] = await Promise.all([
+      const [wRes, vRes, mRes, sabhaRes, fundsRes, cscRes] = await Promise.all([
         api.get(`/complaints/works?${wParams.toString()}`).catch(() => ({ data: { data: [] } })),
         api.get('/complaints/villagers').catch(() => ({ data: { data: [] } })),
-        api.get(`/complaints/meta?${metaParams.toString()}`).catch(() => ({ data: {} }))
+        api.get(`/complaints/meta?${metaParams.toString()}`).catch(() => ({ data: {} })),
+        api.get(`/complaints/gram-sabha?${wParams.toString()}`).catch(() => ({ data: { data: [] } })),
+        api.get(`/complaints/funds?${wParams.toString()}`).catch(() => ({ data: { data: [], summary: { totalGrants: 0, totalSpent: 0, balance: 0 } } })),
+        api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
       ]);
 
       setWorks(wRes.data?.data || []);
       setVillagers(vRes.data?.data || []);
+      setMeetings(sabhaRes.data?.data || []);
+      setFundEntries(fundsRes.data?.data || []);
+      setFundSummary(fundsRes.data?.summary || { totalGrants: 0, totalSpent: 0, balance: 0 });
+      setCertApps(cscRes.data?.data || []);
       if (Array.isArray(mRes.data?.wards) && mRes.data.wards.length > 0) {
         setWardsList(mRes.data.wards);
       }
@@ -447,6 +474,9 @@ const PanchayatPanel = ({ standalone = false }) => {
     { id: 'complaints', label: isHi ? 'शिकायतें' : 'Complaints', count: stats.total, icon: MessageSquareWarning },
     { id: 'notices', label: isHi ? 'सूचना व मुनादी' : 'Notices', count: notices.length, icon: Megaphone },
     { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
+    { id: 'gram-sabha', label: isHi ? 'ग्राम सभा' : 'Gram Sabha', count: meetings.length, icon: Calendar },
+    { id: 'funds', label: isHi ? 'निधि / खाता बही' : 'Fund Ledger', count: fundEntries.length, icon: Wallet },
+    { id: 'certificates', label: isHi ? 'प्रमाण-पत्र / CSC' : 'Certificates', count: certApps.length, icon: FileCheck2 },
     { id: 'team', label: isHi ? 'पंचायत टीम व वार्ड' : 'Team & Wards', count: members.length, icon: Users },
     { id: 'villagers', label: isHi ? 'ग्रामवासी सूची' : 'Villagers', count: villagers.length, icon: ShieldCheck },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -1409,6 +1439,229 @@ const PanchayatPanel = ({ standalone = false }) => {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* TAB 6B: GRAM SABHA MEETINGS & RESOLUTIONS */}
+          {activeTab === 'gram-sabha' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!meetingTitle.trim() || !meetingDate) return;
+                  try {
+                    setSavingMeeting(true);
+                    await api.post('/complaints/gram-sabha', {
+                      title: meetingTitle.trim(),
+                      meetingDate,
+                      venue: meetingVenue.trim() || 'Panchayat Bhawan',
+                      agenda: meetingAgenda.trim(),
+                    });
+                    toast.success(isHi ? 'ग्राम सभा बैठक तय की गई!' : 'Gram Sabha meeting scheduled!');
+                    setMeetingTitle('');
+                    setMeetingAgenda('');
+                    loadPanel();
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || (isHi ? 'बैठक सहेजने में त्रुटि' : 'Failed to schedule'));
+                  } finally {
+                    setSavingMeeting(false);
+                  }
+                }}
+                className="lg:col-span-5 bg-card rounded-xl border border-border p-3 shadow-xs space-y-2"
+              >
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground border-b border-border/60 pb-2 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                  {isHi ? 'नई ग्राम सभा बैठक तय करें' : 'Schedule Gram Sabha Meeting'}
+                </h3>
+                <input type="text" value={meetingTitle} onChange={(e) => setMeetingTitle(e.target.value)} placeholder={isHi ? 'बैठक का शीर्षक (जैसे: खरीफ ग्राम सभा)' : 'Meeting title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" required />
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="date" value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" required />
+                  <input type="text" value={meetingVenue} onChange={(e) => setMeetingVenue(e.target.value)} placeholder={isHi ? 'स्थान' : 'Venue'} className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" />
+                </div>
+                <textarea rows={2} value={meetingAgenda} onChange={(e) => setMeetingAgenda(e.target.value)} placeholder={isHi ? 'एजेंडा व चर्चा के बिंदु...' : 'Agenda & key topics...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" />
+                <button type="submit" disabled={savingMeeting} className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer">
+                  {savingMeeting ? (isHi ? 'सेव हो रहा...' : 'Saving...') : (isHi ? '+ ग्राम सभा तय करें' : '+ Schedule Meeting')}
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3 shadow-xs space-y-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground border-b border-border/60 pb-2">
+                  {isHi ? `ग्राम सभा रजिस्टर (${meetings.length})` : `Gram Sabha Register (${meetings.length})`}
+                </h3>
+                {meetings.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई बैठक दर्ज नहीं।' : 'No meetings scheduled yet.'}</div>
+                ) : meetings.map((m) => (
+                  <div key={m._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold text-foreground">{m.title}</h4>
+                        <p className="text-[10px] text-muted-foreground">{new Date(m.meetingDate).toLocaleDateString('en-IN')} · {m.venue}</p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">{m.status}</span>
+                    </div>
+                    {m.agenda && <p className="text-[11px] text-muted-foreground">{m.agenda}</p>}
+                    {m.resolutions && <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">{isHi ? 'प्रस्ताव:' : 'Resolutions:'} {m.resolutions}</p>}
+                    {m.status === 'Scheduled' && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const resText = window.prompt(isHi ? 'पारित प्रस्ताव (Resolutions) लिखें:' : 'Enter passed resolutions:');
+                          if (resText === null) return;
+                          await api.put(`/complaints/gram-sabha/${m._id}`, { status: 'Completed', resolutions: resText });
+                          toast.success(isHi ? 'ग्राम सभा पूर्ण दर्ज हुई!' : 'Meeting marked completed!');
+                          loadPanel();
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        {isHi ? 'पूर्ण करें व प्रस्ताव लिखें' : 'Complete & Record Resolutions'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6C: PANCHAYAT FUND LEDGER (e-GramSwaraj) */}
+          {activeTab === 'funds' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="bg-card rounded-xl border border-border p-3">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'प्राप्त अनुदान' : 'Total Grants'}</div>
+                  <div className="text-base font-black text-emerald-600">₹{Number(fundSummary.totalGrants || 0).toLocaleString('en-IN')}</div>
+                </div>
+                <div className="bg-card rounded-xl border border-border p-3">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल खर्च' : 'Total Spent'}</div>
+                  <div className="text-base font-black text-amber-600">₹{Number(fundSummary.totalSpent || 0).toLocaleString('en-IN')}</div>
+                </div>
+                <div className="bg-card rounded-xl border border-border p-3">
+                  <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'उपलब्ध शेष' : 'Balance'}</div>
+                  <div className="text-base font-black text-sky-600">₹{Number(fundSummary.balance || 0).toLocaleString('en-IN')}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!fundTitle.trim() || !fundAmount) return;
+                    try {
+                      setSavingFund(true);
+                      await api.post('/complaints/funds', {
+                        entryType: fundType,
+                        title: fundTitle.trim(),
+                        schemeSource: fundSource,
+                        amount: Number(fundAmount),
+                      });
+                      toast.success(isHi ? 'निधि प्रविष्टि दर्ज हुई!' : 'Ledger entry added!');
+                      setFundTitle('');
+                      setFundAmount('');
+                      loadPanel();
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || (isHi ? 'दर्ज नहीं हो सकी' : 'Failed to add entry'));
+                    } finally {
+                      setSavingFund(false);
+                    }
+                  }}
+                  className="lg:col-span-5 bg-card rounded-xl border border-border p-3 space-y-2"
+                >
+                  <h3 className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+                    {isHi ? 'निधि / खर्च प्रविष्टि जोड़ें' : 'Record Grant or Expenditure'}
+                  </h3>
+                  <select value={fundType} onChange={(e) => setFundType(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border">
+                    <option value="grant_received">{isHi ? 'प्राप्त अनुदान (+ Grant)' : 'Grant Received (+)'}</option>
+                    <option value="expenditure">{isHi ? 'कार्य खर्च (- Expenditure)' : 'Expenditure (-)'}</option>
+                  </select>
+                  <input type="text" value={fundTitle} onChange={(e) => setFundTitle(e.target.value)} placeholder={isHi ? 'विवरण (जैसे: 15th FC किश्त / खड़ंजा भुगतान)' : 'Description (e.g. 15th FC Grant)'} className="w-full px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" required />
+                  <div className="grid grid-cols-2 gap-2">
+                    <select value={fundSource} onChange={(e) => setFundSource(e.target.value)} className="px-2 py-1.5 text-xs rounded-lg bg-background border border-border">
+                      <option value="15th Finance Commission">15th Finance Commission</option>
+                      <option value="State Finance">State Finance</option>
+                      <option value="MGNREGA">MGNREGA</option>
+                      <option value="Swachh Bharat">Swachh Bharat</option>
+                      <option value="Other">Other</option>
+                    </select>
+                    <input type="number" min="0" value={fundAmount} onChange={(e) => setFundAmount(e.target.value)} placeholder={isHi ? 'राशि (₹)' : 'Amount (₹)'} className="px-2.5 py-1.5 text-xs rounded-lg bg-background border border-border" required />
+                  </div>
+                  <button type="submit" disabled={savingFund} className="w-full py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white cursor-pointer">
+                    {savingFund ? '...' : (isHi ? '+ प्रविष्टि जोड़ें' : '+ Add Entry')}
+                  </button>
+                </form>
+
+                <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3 space-y-2">
+                  <h3 className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+                    {isHi ? `लेजर बही (${fundEntries.length})` : `Cashbook Entries (${fundEntries.length})`}
+                  </h3>
+                  {fundEntries.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई निधि प्रविष्टि नहीं।' : 'No ledger entries recorded yet.'}</div>
+                  ) : fundEntries.map((f) => (
+                    <div key={f._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2 text-xs">
+                      <div>
+                        <div className="font-bold text-foreground">{f.title}</div>
+                        <div className="text-[10px] text-muted-foreground">{f.schemeSource} · {new Date(f.entryDate).toLocaleDateString('en-IN')}</div>
+                      </div>
+                      <span className={`font-black shrink-0 ${f.entryType === 'grant_received' ? 'text-emerald-600' : 'text-amber-600'}`}>
+                        {f.entryType === 'grant_received' ? '+' : '-'}₹{Number(f.amount || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 6D: CERTIFICATE & SCHEME REQUESTS */}
+          {activeTab === 'certificates' && (
+            <div className="bg-card rounded-xl border border-border p-3 shadow-xs space-y-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground border-b border-border/60 pb-2">
+                {isHi ? `ग्रामीण प्रमाण-पत्र व योजना आवेदन (${certApps.length})` : `Villager Certificate & Scheme Requests (${certApps.length})`}
+              </h3>
+              {certApps.length === 0 ? (
+                <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई आवेदन लंबित नहीं।' : 'No applications pending review.'}</div>
+              ) : certApps.map((app) => (
+                <div key={app._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-foreground">{app.schemeOrCrop} — {app.citizenName} {app.citizenMobile ? `(${app.citizenMobile})` : ''}</div>
+                      <div className="text-[11px] text-muted-foreground">{app.details}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
+                    <input
+                      type="text"
+                      value={certNotes[app._id] ?? app.expertReply ?? ''}
+                      onChange={(e) => setCertNotes((prev) => ({ ...prev, [app._id]: e.target.value }))}
+                      placeholder={isHi ? 'सत्यापन टिप्पणी...' : 'Verification note...'}
+                      className="flex-1 min-w-[160px] px-2.5 py-1 text-xs rounded-lg border border-border bg-background"
+                    />
+                    {['In Review', 'Approved', 'Rejected'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={updatingCertId === app._id || app.status === st}
+                        onClick={async () => {
+                          try {
+                            setUpdatingCertId(app._id);
+                            await api.put(`/complaints/csc-applications/${app._id}`, { status: st, expertReply: certNotes[app._id] ?? app.expertReply ?? '' });
+                            toast.success(`Marked as ${st}`);
+                            loadPanel();
+                          } catch {
+                            toast.error(isHi ? 'अपडेट विफल' : 'Update failed');
+                          } finally {
+                            setUpdatingCertId(null);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                          app.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

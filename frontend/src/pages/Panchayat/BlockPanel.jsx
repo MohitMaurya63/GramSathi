@@ -391,14 +391,39 @@ const BlockPanel = ({ standalone = true }) => {
           {cscApps.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई आवेदन दर्ज नहीं है।' : 'No CSC / scheme applications in this block yet.'}</div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {cscApps.map((app) => (
-                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || '—'}</div>
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || '—'}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                  <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-border/50">
+                    {['In Review', 'Approved', 'Rejected'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={app.status === st}
+                        onClick={async () => {
+                          try {
+                            await api.put(`/complaints/csc-applications/${app._id}`, { status: st });
+                            toast.success(`Application ${st}`);
+                            loadBlock();
+                          } catch {
+                            toast.error(isHi ? 'अपडेट विफल' : 'Update failed');
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          app.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
