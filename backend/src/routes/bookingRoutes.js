@@ -3,7 +3,14 @@ const router = express.Router();
 const bookingController = require('../controllers/bookingController');
 const auth = require('../middleware/auth');
 const { body } = require('express-validator');
+const rateLimit = require('express-rate-limit');
 const validateRequest = require('../middleware/validateRequest');
+
+const availabilityLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { message: 'Too many availability requests, please try again later.' },
+});
 
 router.post('/', 
   auth, 
@@ -25,7 +32,7 @@ router.put('/:id/status',
   validateRequest,
   bookingController.updateStatus
 );
-router.get('/availability/:serviceType/:providerId', bookingController.getProviderAvailability);
+router.get('/availability/:serviceType/:providerId', availabilityLimiter, bookingController.getProviderAvailability);
 router.put('/:id/payment', auth, bookingController.updatePaymentStatus);
 router.post('/:id/messages', auth, bookingController.addBookingMessage);
 router.put('/:id/location', auth, bookingController.updateBookingLocation);

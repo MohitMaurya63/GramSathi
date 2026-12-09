@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
+import { compressImageFile } from '../../utils/compressImage';
 
 const STATUS_BADGE = {
   Submitted: 'bg-amber-500/10 text-amber-700 border-amber-500/30 dark:text-amber-300',
@@ -324,7 +325,8 @@ const PanchayatPanel = ({ standalone = false }) => {
 
   const uploadImagesBatch = async (files) => {
     const formData = new FormData();
-    Array.from(files).slice(0, 5).forEach((f) => formData.append('images', f));
+    const list = await Promise.all(Array.from(files).slice(0, 5).map((f) => compressImageFile(f)));
+    list.forEach((f) => formData.append('images', f));
     const { data } = await api.post('/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });

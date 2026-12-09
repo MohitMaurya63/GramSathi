@@ -87,6 +87,10 @@ const AdminSettings = () => {
   const [backupsLoading, setBackupsLoading] = useState(false);
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [busyBackupFile, setBusyBackupFile] = useState(null);
+  const [mspRates, setMspRates] = useState({});
+  const [mspCropInput, setMspCropInput] = useState('');
+  const [mspPriceInput, setMspPriceInput] = useState('');
+  const [savingMsp, setSavingMsp] = useState(false);
 
   const isDirty = useMemo(
     () => JSON.stringify(config) !== JSON.stringify(savedConfig),
@@ -122,6 +126,9 @@ const AdminSettings = () => {
 
   useEffect(() => {
     fetchConfig();
+    api.get('/dashboard/msp')
+      .then((res) => { if (res.data?.data && typeof res.data.data === 'object') setMspRates(res.data.data); })
+      .catch(() => { /* ignore */ });
   }, []);
 
   useEffect(() => {
@@ -474,6 +481,87 @@ const AdminSettings = () => {
                   </div>
                 )}
               </div>
+
+              <div className="pt-5 border-t border-border space-y-3">
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">
+                    {isHi ? 'सरकारी MSP दरें प्रबंधन (Mandi MSP Rates)' : 'Mandi Govt MSP Rates Manager (₹/Qtl)'}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    {isHi ? 'फसल का नाम और सरकारी MSP (₹/क्विंटल) जोड़ें — मंडी पेज पर लाइव तुलना दिखेगी।' : 'Configure official MSP per crop (₹/Qtl) for live comparison on Mandi page.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={mspCropInput}
+                    onChange={(e) => setMspCropInput(e.target.value)}
+                    placeholder={isHi ? 'फसल (जैसे: wheat, paddy, mustard)' : 'Crop key (e.g. wheat, paddy, mustard)'}
+                    className="flex-1 min-w-[160px] px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={mspPriceInput}
+                    onChange={(e) => setMspPriceInput(e.target.value)}
+                    placeholder={isHi ? 'MSP (₹/क्विंटल)' : 'MSP (₹/Qtl)'}
+                    className="w-36 px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingMsp}
+                    onClick={async () => {
+                      const key = mspCropInput.trim().toLowerCase();
+                      const val = Number(mspPriceInput);
+                      if (!key || !Number.isFinite(val) || val <= 0) {
+                        return toast.error(isHi ? 'सही फसल और MSP दर्ज करें' : 'Enter valid crop and MSP');
+                      }
+                      const next = { ...mspRates, [key]: val };
+                      try {
+                        setSavingMsp(true);
+                        await api.put('/dashboard/admin/msp', { rates: next });
+                        setMspRates(next);
+                        setMspCropInput('');
+                        setMspPriceInput('');
+                        toast.success(isHi ? 'MSP दर सहेजी गई' : 'MSP rate saved');
+                      } catch (err) {
+                        toast.error(err.response?.data?.message || 'Failed to save MSP');
+                      } finally {
+                        setSavingMsp(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingMsp ? '...' : (isHi ? '+ MSP जोड़ें' : '+ Save MSP')}
+                  </button>
+                </div>
+                {Object.keys(mspRates).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(mspRates).map(([crop, price]) => (
+                      <span key={crop} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-bold">
+                        <span className="capitalize">{crop}: ₹{price}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = { ...mspRates };
+                            delete next[crop];
+                            try {
+                              await api.put('/dashboard/admin/msp', { rates: next });
+                              setMspRates(next);
+                              toast.success('Removed');
+                            } catch {
+                              toast.error('Failed');
+                            }
+                          }}
+                          className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -569,6 +657,87 @@ const AdminSettings = () => {
                     className="w-full px-3.5 py-2.5 bg-background border border-border rounded-xl text-sm text-foreground"
                   />
                 </div>
+              </div>
+
+              <div className="pt-5 border-t border-border space-y-3">
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">
+                    {isHi ? 'सरकारी MSP दरें प्रबंधन (Mandi MSP Rates)' : 'Mandi Govt MSP Rates Manager (₹/Qtl)'}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    {isHi ? 'फसल का नाम और सरकारी MSP (₹/क्विंटल) जोड़ें — मंडी पेज पर लाइव तुलना दिखेगी।' : 'Configure official MSP per crop (₹/Qtl) for live comparison on Mandi page.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={mspCropInput}
+                    onChange={(e) => setMspCropInput(e.target.value)}
+                    placeholder={isHi ? 'फसल (जैसे: wheat, paddy, mustard)' : 'Crop key (e.g. wheat, paddy, mustard)'}
+                    className="flex-1 min-w-[160px] px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={mspPriceInput}
+                    onChange={(e) => setMspPriceInput(e.target.value)}
+                    placeholder={isHi ? 'MSP (₹/क्विंटल)' : 'MSP (₹/Qtl)'}
+                    className="w-36 px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingMsp}
+                    onClick={async () => {
+                      const key = mspCropInput.trim().toLowerCase();
+                      const val = Number(mspPriceInput);
+                      if (!key || !Number.isFinite(val) || val <= 0) {
+                        return toast.error(isHi ? 'सही फसल और MSP दर्ज करें' : 'Enter valid crop and MSP');
+                      }
+                      const next = { ...mspRates, [key]: val };
+                      try {
+                        setSavingMsp(true);
+                        await api.put('/dashboard/admin/msp', { rates: next });
+                        setMspRates(next);
+                        setMspCropInput('');
+                        setMspPriceInput('');
+                        toast.success(isHi ? 'MSP दर सहेजी गई' : 'MSP rate saved');
+                      } catch (err) {
+                        toast.error(err.response?.data?.message || 'Failed to save MSP');
+                      } finally {
+                        setSavingMsp(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingMsp ? '...' : (isHi ? '+ MSP जोड़ें' : '+ Save MSP')}
+                  </button>
+                </div>
+                {Object.keys(mspRates).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(mspRates).map(([crop, price]) => (
+                      <span key={crop} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-bold">
+                        <span className="capitalize">{crop}: ₹{price}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = { ...mspRates };
+                            delete next[crop];
+                            try {
+                              await api.put('/dashboard/admin/msp', { rates: next });
+                              setMspRates(next);
+                              toast.success('Removed');
+                            } catch {
+                              toast.error('Failed');
+                            }
+                          }}
+                          className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -680,6 +849,87 @@ const AdminSettings = () => {
                     {isHi
                       ? 'SMTP और API पासवर्ड केवल सुपर एडमिन (Super Admin) देख या बदल सकते हैं।'
                       : 'SMTP credentials and API keys can only be viewed or modified by a Super Admin.'}
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-5 border-t border-border space-y-3">
+                <div>
+                  <h4 className="text-sm font-bold text-foreground">
+                    {isHi ? 'सरकारी MSP दरें प्रबंधन (Mandi MSP Rates)' : 'Mandi Govt MSP Rates Manager (₹/Qtl)'}
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    {isHi ? 'फसल का नाम और सरकारी MSP (₹/क्विंटल) जोड़ें — मंडी पेज पर लाइव तुलना दिखेगी।' : 'Configure official MSP per crop (₹/Qtl) for live comparison on Mandi page.'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={mspCropInput}
+                    onChange={(e) => setMspCropInput(e.target.value)}
+                    placeholder={isHi ? 'फसल (जैसे: wheat, paddy, mustard)' : 'Crop key (e.g. wheat, paddy, mustard)'}
+                    className="flex-1 min-w-[160px] px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={mspPriceInput}
+                    onChange={(e) => setMspPriceInput(e.target.value)}
+                    placeholder={isHi ? 'MSP (₹/क्विंटल)' : 'MSP (₹/Qtl)'}
+                    className="w-36 px-3 py-2 bg-background border border-border rounded-xl text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingMsp}
+                    onClick={async () => {
+                      const key = mspCropInput.trim().toLowerCase();
+                      const val = Number(mspPriceInput);
+                      if (!key || !Number.isFinite(val) || val <= 0) {
+                        return toast.error(isHi ? 'सही फसल और MSP दर्ज करें' : 'Enter valid crop and MSP');
+                      }
+                      const next = { ...mspRates, [key]: val };
+                      try {
+                        setSavingMsp(true);
+                        await api.put('/dashboard/admin/msp', { rates: next });
+                        setMspRates(next);
+                        setMspCropInput('');
+                        setMspPriceInput('');
+                        toast.success(isHi ? 'MSP दर सहेजी गई' : 'MSP rate saved');
+                      } catch (err) {
+                        toast.error(err.response?.data?.message || 'Failed to save MSP');
+                      } finally {
+                        setSavingMsp(false);
+                      }
+                    }}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingMsp ? '...' : (isHi ? '+ MSP जोड़ें' : '+ Save MSP')}
+                  </button>
+                </div>
+                {Object.keys(mspRates).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(mspRates).map(([crop, price]) => (
+                      <span key={crop} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary text-xs font-bold">
+                        <span className="capitalize">{crop}: ₹{price}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const next = { ...mspRates };
+                            delete next[crop];
+                            try {
+                              await api.put('/dashboard/admin/msp', { rates: next });
+                              setMspRates(next);
+                              toast.success('Removed');
+                            } catch {
+                              toast.error('Failed');
+                            }
+                          }}
+                          className="text-rose-600 hover:text-rose-700 cursor-pointer"
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
                   </div>
                 )}
               </div>

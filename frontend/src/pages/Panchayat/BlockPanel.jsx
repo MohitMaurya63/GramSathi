@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
+import { compressImageFile } from '../../utils/compressImage';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PaginationBar from '../../components/common/PaginationBar';
@@ -605,7 +606,7 @@ const BlockPanel = ({ standalone = true }) => {
                       try {
                         setUploadingPhoto(true);
                         const fd = new FormData();
-                        fd.append('images', file);
+                        fd.append('images', await compressImageFile(file));
                         const up = await api.post('/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
                         setInspectionForm((p) => ({ ...p, photo: up.data?.urls?.[0] || '' }));
                       } catch {

@@ -16,6 +16,13 @@ const auth = require('../middleware/auth');
 const authorize = require('../middleware/authorize');
 const optionalAuth = require('../middleware/optionalAuth');
 const asyncHandler = require('../utils/asyncHandler');
+const rateLimit = require('express-rate-limit');
+
+const publicLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: { message: 'Too many requests from this IP, please try again later.' },
+});
 
 const escapeRegex = (s = '') => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const exactRx = (s = '') => new RegExp(`^${escapeRegex(s.trim())}$`, 'i');
@@ -122,7 +129,7 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
 }));
 
 // GET /api/complaints/track?ticketId=GS-2026-1001&mobile=... — Direct public ticket lookup
-router.get('/track', asyncHandler(async (req, res) => {
+router.get('/track', publicLimiter, asyncHandler(async (req, res) => {
   const { ticketId, mobile } = req.query;
   if (!ticketId || !String(ticketId).trim()) {
     return res.status(400).json({ message: 'Ticket ID is required' });
@@ -1064,7 +1071,7 @@ router.put('/works/:id', auth, authorize('panchayat_admin', 'sachiv', 'block_adm
   res.status(200).json({ data: work, message: 'Work progress updated' });
 }));
 
-router.put('/works/:id/social-audit', optionalAuth, asyncHandler(async (req, res) => {
+router.put('/works/:id/social-audit', publicLimiter, optionalAuth, asyncHandler(async (req, res) => {
   const { action, remark } = req.body;
   if (!['verified', 'flagged'].includes(action)) {
     return res.status(400).json({ message: 'Valid action (verified or flagged) is required' });

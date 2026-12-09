@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
+import { compressImageFile } from '../../utils/compressImage';
 import { useLocationContext } from '../../context/LocationContext';
 import LocationSelector from '../../components/common/LocationSelector';
 
@@ -1107,7 +1108,7 @@ const PanchayatHub = () => {
                       const up = await api.post('/upload/document', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
                       if (up.data?.url) setCertDocs((p) => [...p, { url: up.data.url, name: up.data.name || file.name }]);
                     } else {
-                      fd.append('images', file);
+                      fd.append('images', await compressImageFile(file));
                       const up = await api.post('/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
                       if (up.data?.urls?.[0]) setCertDocs((p) => [...p, { url: up.data.urls[0], name: file.name }]);
                     }
