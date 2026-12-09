@@ -533,6 +533,33 @@ const Profile = () => {
     isOfficer: false
   };
 
+  const userRole = profile?.role || 'user';
+  const isPlatformAdmin = ['admin', 'super_admin'].includes(userRole);
+  const isLockedOfficerJurisdiction = [
+    'state_admin',
+    'district_admin',
+    'block_admin',
+    'panchayat_admin',
+    'sachiv',
+    'ward_member',
+  ].includes(userRole);
+  const showWardInput = ['user', 'provider'].includes(userRole);
+  const showGpsButton = !isPlatformAdmin && !['state_admin', 'district_admin'].includes(userRole);
+
+  const jurisdictionSummary = (() => {
+    if (isPlatformAdmin) return isHi ? 'संपूर्ण प्लेटफ़ॉर्म (सभी राज्य व जिले)' : 'Platform-Wide (All States & Districts)';
+    if (userRole === 'state_admin') return [formData.state].filter(Boolean).join(', ');
+    if (userRole === 'district_admin') return [formData.district, formData.state].filter(Boolean).join(', ');
+    if (userRole === 'block_admin') return [formData.block, formData.district, formData.state].filter(Boolean).join(', ');
+    if (['panchayat_admin', 'sachiv'].includes(userRole)) {
+      return [formData.village, formData.block, formData.district, formData.state].filter(Boolean).join(', ');
+    }
+    if (userRole === 'ward_member') {
+      return [formData.wardNumber, formData.village, formData.block, formData.district].filter(Boolean).join(' · ');
+    }
+    return [formData.village, formData.block, formData.district, formData.state].filter(Boolean).join(', ');
+  })();
+
   const tabs = [
     { id: 0, label: isHi ? 'व्यक्तिगत जानकारी' : 'Personal Info', icon: UserIcon },
     { id: 1, label: isHi ? 'सूचना सेटिंग' : 'Notifications', icon: Bell },
@@ -570,7 +597,9 @@ const Profile = () => {
               {currentRoleMeta.isOfficer ? (isHi ? `${currentRoleMeta.roleLabel} प्रोफ़ाइल` : `${currentRoleMeta.roleLabel} Profile`) : (isHi ? 'मेरी प्रोफ़ाइल' : 'My Profile')}
             </h1>
             <p className="text-[11px] text-muted-foreground">
-              {isHi ? 'अपनी जानकारी, गाँव/ब्लॉक लोकेशन और सुरक्षा सेटिंग प्रबंधित करें' : 'Manage your details, village location and security'}
+              {currentRoleMeta.isOfficer
+                ? (isHi ? 'अपनी आधिकारिक जानकारी, कार्यक्षेत्र और सुरक्षा सेटिंग प्रबंधित करें' : 'Manage your official details, assigned jurisdiction and security')
+                : (isHi ? 'अपनी जानकारी, गाँव/ब्लॉक लोकेशन और सुरक्षा सेटिंग प्रबंधित करें' : 'Manage your details, village location and security')}
             </p>
           </div>
         </div>
@@ -734,18 +763,20 @@ const Profile = () => {
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                   {isHi ? 'विवरण संपादित करें' : 'Edit Details'}
                 </h3>
-                <button
-                  type="button"
-                  onClick={handleDetectGpsLocation}
-                  disabled={locating}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
-                >
-                  <MapPin className={`w-3 h-3 ${locating ? 'animate-bounce' : ''}`} />
-                  {locating ? (isHi ? 'खोज रहे हैं...' : 'Locating...') : (isHi ? 'GPS लोकेशन सेव करें' : 'Save GPS Location')}
-                </button>
+                {showGpsButton && (
+                  <button
+                    type="button"
+                    onClick={handleDetectGpsLocation}
+                    disabled={locating}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 px-2.5 py-1 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <MapPin className={`w-3 h-3 ${locating ? 'animate-bounce' : ''}`} />
+                    {locating ? (isHi ? 'खोज रहे हैं...' : 'Locating...') : (isHi ? 'GPS लोकेशन सेव करें' : 'Save GPS Location')}
+                  </button>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className={`grid grid-cols-1 ${showWardInput ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-3`}>
                 <Input
                   label={isHi ? 'पूरा नाम' : 'Full Name'}
                   name="name"
@@ -760,30 +791,51 @@ const Profile = () => {
                   value={formData.mobile}
                   onChange={handleChange}
                 />
-                <Input
-                  label={isHi ? 'वार्ड नंबर (वैकल्पिक)' : 'Ward No. (Optional)'}
-                  name="wardNumber"
-                  placeholder={isHi ? 'जैसे: Ward 04' : 'e.g. Ward 04'}
-                  value={formData.wardNumber}
-                  onChange={handleChange}
-                />
-                <div className="md:col-span-3">
-                  <LocationSelector
-                    state={formData.state}
-                    district={formData.district}
-                    block={formData.block}
-                    village={formData.village}
-                    onChange={(updated) => {
-                      setFormData(prev => ({
-                        ...prev,
-                        state: updated.state,
-                        district: updated.district,
-                        block: updated.block,
-                        village: updated.village
-                      }));
-                    }}
-                    required={false}
+                {showWardInput && (
+                  <Input
+                    label={isHi ? 'वार्ड नंबर (वैकल्पिक)' : 'Ward No. (Optional)'}
+                    name="wardNumber"
+                    placeholder={isHi ? 'जैसे: Ward 04' : 'e.g. Ward 04'}
+                    value={formData.wardNumber}
+                    onChange={handleChange}
                   />
+                )}
+                <div className={showWardInput ? 'md:col-span-3' : 'md:col-span-2'}>
+                  {isLockedOfficerJurisdiction || isPlatformAdmin ? (
+                    <div className="p-3 rounded-xl bg-secondary/40 border border-border flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                          {isPlatformAdmin
+                            ? (isHi ? 'प्लेटफ़ॉर्म अधिकार क्षेत्र' : 'Platform Access Scope')
+                            : (isHi ? 'आवंटित कार्यक्षेत्र (Assigned Jurisdiction)' : 'Assigned Jurisdiction')}
+                        </p>
+                        <p className="text-xs font-bold text-foreground mt-0.5 flex items-center gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>{jurisdictionSummary || (isHi ? 'सुपर एडमिन द्वारा आवंटित नहीं' : 'Not assigned yet')}</span>
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                        {isHi ? 'एडमिन द्वारा नियंत्रित' : 'Admin Assigned'}
+                      </span>
+                    </div>
+                  ) : (
+                    <LocationSelector
+                      state={formData.state}
+                      district={formData.district}
+                      block={formData.block}
+                      village={formData.village}
+                      onChange={(updated) => {
+                        setFormData(prev => ({
+                          ...prev,
+                          state: updated.state,
+                          district: updated.district,
+                          block: updated.block,
+                          village: updated.village
+                        }));
+                      }}
+                      required={false}
+                    />
+                  )}
                 </div>
               </div>
             </div>
