@@ -36,7 +36,13 @@ const BookingSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Review',
     default: null
-  }
+  },
+  messages: [{
+    senderRole: { type: String, enum: ['customer', 'provider'], required: true },
+    senderName: { type: String, trim: true, default: '' },
+    text: { type: String, trim: true, required: true },
+    sentAt: { type: Date, default: Date.now },
+  }]
 }, { timestamps: true });
 
 // Compound Indexes for fast provider/user booking lookups

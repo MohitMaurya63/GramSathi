@@ -37,6 +37,8 @@ const panchayatComplaintSchema = new mongoose.Schema({
   citizenFeedback: { type: String, trim: true, default: '' },
   reopenCount: { type: Number, default: 0 },
   reopenedAt: { type: Date },
+  escalationLevel: { type: Number, enum: [0, 1, 2], default: 0, index: true }, // 0=Panchayat, 1=BDO, 2=DM
+  escalatedAt: { type: Date },
 }, { timestamps: true });
 
 panchayatComplaintSchema.index({ state: 1, district: 1, village: 1, status: 1 });

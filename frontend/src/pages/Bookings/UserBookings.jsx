@@ -5,6 +5,7 @@ import { toast } from 'react-hot-toast';
 import { useSocket } from '../../context/SocketContext';
 import Button from '../../components/ui/Button';
 import BookingTimeline from '../../components/bookings/BookingTimeline';
+import BookingChatBox from '../../components/common/BookingChatBox';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { ChevronLeft, ChevronRight, CalendarDays, Clock, CheckCircle, Star, Search, RefreshCw, Wrench } from 'lucide-react';
@@ -384,6 +385,15 @@ const UserBookings = ({ hideTitle = false }) => {
                           {booking.startPin}
                         </span>
                       </div>
+                    )}
+
+                    {['accepted', 'in_progress'].includes(booking.status) && (
+                      <BookingChatBox
+                        booking={booking}
+                        onMessageSent={(bId, msgs) =>
+                          setBookings((prev) => prev.map((x) => (x._id === bId ? { ...x, messages: msgs } : x)))
+                        }
+                      />
                     )}
 
                     {booking.status === 'completed' && (

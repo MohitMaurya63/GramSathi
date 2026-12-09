@@ -652,6 +652,11 @@ const PanchayatPanel = ({ standalone = false }) => {
                             </span>
                           )}
                         </div>
+                          {c.escalationLevel > 0 && (
+                            <span className="text-[10px] font-extrabold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full">
+                              {c.escalationLevel >= 2 ? (isHi ? 'SLA: ज़िला (DM)' : 'SLA: District') : (isHi ? 'SLA: ब्लॉक (BDO)' : 'SLA: Block')}
+                            </span>
+                          )}
                           {c.reopenCount > 0 && (
                             <span className="text-[10px] font-extrabold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-full">
                               {isHi ? `पुनः खोली गई ×${c.reopenCount}` : `Reopened ×${c.reopenCount}`}

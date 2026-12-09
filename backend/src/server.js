@@ -31,6 +31,9 @@ app.set('io', io);
 
 require('./sockets/socket')(io);
 
+const { startEscalationCron } = require('./utils/escalationCron');
+startEscalationCron(io);
+
 server.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });

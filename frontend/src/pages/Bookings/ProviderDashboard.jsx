@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import BookingChatBox from '../../components/common/BookingChatBox';
 import { 
   LayoutDashboard, Wrench, Clock, User, 
   Plus, DollarSign, Activity, CalendarRange, 
@@ -733,6 +734,14 @@ const ProviderDashboard = ({ standalone = true }) => {
                         </span>
                       </div>
                     </div>
+                    {['accepted', 'in_progress'].includes(b.status) && (
+                      <BookingChatBox
+                        booking={b}
+                        onMessageSent={(bId, msgs) =>
+                          setBookings((prev) => prev.map((x) => (x._id === bId ? { ...x, messages: msgs } : x)))
+                        }
+                      />
+                    )}
                   </div>
                   );
                 })}

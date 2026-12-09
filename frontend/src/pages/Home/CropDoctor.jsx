@@ -104,6 +104,24 @@ const CropDoctor = () => {
   const [imgBase64, setImgBase64] = useState('');
   const [qualityWarning, setQualityWarning] = useState(null);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [weatherTip, setWeatherTip] = useState(null);
+  const [soilReport, setSoilReport] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const wUrl = ctxCoords?.lat && ctxCoords?.lng
+      ? `/dashboard/weather?lat=${ctxCoords.lat}&lng=${ctxCoords.lng}`
+      : `/dashboard/weather${ctxDistrict ? `?city=${encodeURIComponent(ctxDistrict)}` : ''}`;
+    api.get(wUrl).then((res) => {
+      if (!cancelled && res.data) setWeatherTip(res.data);
+    }).catch(() => { /* ignore */ });
+    api.get('/khata/soil-reports').then((res) => {
+      if (!cancelled && Array.isArray(res.data?.data) && res.data.data[0]) {
+        setSoilReport(res.data.data[0]);
+      }
+    }).catch(() => { /* ignore */ });
+    return () => { cancelled = true; };
+  }, [ctxCoords?.lat, ctxCoords?.lng, ctxDistrict]);
 
   // Stop speech synthesis on unmount
   useEffect(() => {
@@ -360,6 +378,50 @@ const CropDoctor = () => {
           <span>{locationStatus.replace('📍 ', '')}</span>
         </div>
       </header>
+
+      {/* Live Weather Spray Advisory & Soil Health Card Strip */}
+      {(weatherTip || soilReport) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          {weatherTip && (() => {
+            const wind = Number(weatherTip.windSpeed || weatherTip.wind || 0);
+            const rainProb = Number(weatherTip.rainChance || weatherTip.precipitation || 0);
+            const unsafe = wind > 15 || rainProb > 40 || /rain|storm|thunder/i.test(weatherTip.condition || weatherTip.description || '');
+            return (
+              <div className={`rounded-2xl border p-3 flex items-center justify-between gap-2 text-xs ${
+                unsafe ? 'bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
+              }`}>
+                <div>
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider">
+                    {isHi ? 'मौसम छिड़काव सलाह (Spray Advisory)' : 'Live Weather Spray Advisory'}
+                  </div>
+                  <div className="font-bold mt-0.5">
+                    {unsafe
+                      ? (isHi ? '⚠ अभी छिड़काव न करें (तेज़ हवा या बारिश की संभावना)' : '⚠ Avoid spraying now (High wind / rain risk)')
+                      : (isHi ? '✓ छिड़काव के लिए मौसम अनुकूल है (सुबह/शाम छिड़काव करें)' : '✓ Weather is safe for spraying (best before 10 AM / after 4 PM)')}
+                  </div>
+                </div>
+                <span className="font-black text-sm shrink-0">
+                  {weatherTip.temp ? `${Math.round(weatherTip.temp)}°C` : ''} {weatherTip.humidity ? `· ${weatherTip.humidity}%` : ''}
+                </span>
+              </div>
+            );
+          })()}
+
+          {soilReport && (
+            <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 flex items-center justify-between gap-2 text-xs text-sky-900 dark:text-sky-200">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wider">
+                  {isHi ? `मृदा स्वास्थ्य कार्ड: ${soilReport.fieldName}` : `Soil Health Card: ${soilReport.fieldName}`}
+                </div>
+                <div className="font-bold mt-0.5">
+                  pH {soilReport.soilPh} · N:{soilReport.soilN?.toUpperCase()} · P:{soilReport.soilP?.toUpperCase()} · K:{soilReport.soilK?.toUpperCase()}
+                </div>
+              </div>
+              <span className="text-[11px] font-extrabold shrink-0">{soilReport.cropName}</span>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main 2-Column Grid (Equal Height to Avoid Empty Space on Either Side) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:items-stretch">

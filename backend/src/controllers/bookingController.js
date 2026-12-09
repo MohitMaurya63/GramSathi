@@ -350,3 +350,79 @@ exports.updatePaymentStatus = asyncHandler(async (req, res) => {
 
   res.status(200).json({ message: 'Payment status updated', booking });
 });
+
+exports.getProviderAvailability = asyncHandler(async (req, res) => {
+  const { serviceType, providerId } = req.params;
+  const modelMap = {
+    tractor: Tractor,
+    jcb: JCB,
+    labour: Labour,
+    electrician: Electrician,
+    plumber: Plumber,
+  };
+  const Model = modelMap[String(serviceType || '').toLowerCase()];
+  if (!Model) return res.status(400).json({ message: 'Invalid service type' });
+
+  const provider = await Model.findById(providerId).select('isAvailable availability location village').lean();
+  if (!provider) return res.status(404).json({ message: `${serviceType} not found` });
+
+  const upcomingBookings = await Booking.find({
+    providerId,
+    status: { $in: ['accepted', 'in_progress'] },
+    bookingDate: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+  }).select('bookingDate durationHours').lean();
+
+  const bookedSlots = upcomingBookings.map((b) => ({
+    date: new Date(b.bookingDate).toISOString().split('T')[0],
+    startHour: new Date(b.bookingDate).getHours(),
+    durationHours: b.durationHours || 1,
+  }));
+
+  res.status(200).json({
+    data: {
+      isAvailable: provider.isAvailable,
+      availability: provider.availability || {},
+      location: provider.location || null,
+      bookedSlots,
+    },
+  });
+});
+
+exports.addBookingMessage = asyncHandler(async (req, res) => {
+  const { text } = req.body;
+  if (!text || !String(text).trim()) {
+    return res.status(400).json({ message: 'Message text is required' });
+  }
+  const booking = await Booking.findById(req.params.id).populate('user', '_id name');
+  if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+  let providerOwner;
+  if (booking.serviceType === 'Tractor') providerOwner = (await Tractor.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'JCB') providerOwner = (await JCB.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'Labour') providerOwner = (await Labour.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Electrician') providerOwner = (await Electrician.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Plumber') providerOwner = (await Plumber.findById(booking.providerId))?.user;
+
+  const isCustomer = req.userData.userId === booking.user?._id?.toString();
+  const isProvider = providerOwner && req.userData.userId === providerOwner.toString();
+  if (!isCustomer && !isProvider) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+
+  const msg = {
+    senderRole: isProvider ? 'provider' : 'customer',
+    senderName: isProvider ? (booking.providerName || 'Provider') : (booking.user?.name || 'Customer'),
+    text: String(text).trim().slice(0, 500),
+    sentAt: new Date(),
+  };
+  booking.messages.push(msg);
+  await booking.save();
+
+  const io = req.app?.get?.('io');
+  const recipientId = isProvider ? booking.user?._id : providerOwner;
+  if (io && recipientId) {
+    io.to(String(recipientId)).emit('booking_message', { bookingId: booking._id, message: msg });
+  }
+
+  res.status(201).json({ data: msg, messages: booking.messages });
+});

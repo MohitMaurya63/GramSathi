@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import { toast } from 'react-hot-toast';
 import { ArrowLeft, Tractor, MapPin, Calendar, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import ProviderAvailabilityHint from '../../components/common/ProviderAvailabilityHint';
 
 const BookTractor = () => {
   const { id } = useParams();
@@ -124,6 +125,7 @@ const BookTractor = () => {
               />
             </div>
           </div>
+          <ProviderAvailabilityHint serviceType="Tractor" providerId={id} selectedDate={formData.bookingDate} />
 
           <div>
             <label className="block text-[11px] font-semibold text-foreground mb-1">{isHi ? 'खेत / गाँव का पता' : 'Field / Village Address'}</label>

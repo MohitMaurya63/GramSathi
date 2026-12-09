@@ -25,6 +25,8 @@ router.put('/:id/status',
   validateRequest,
   bookingController.updateStatus
 );
+router.get('/availability/:serviceType/:providerId', bookingController.getProviderAvailability);
 router.put('/:id/payment', auth, bookingController.updatePaymentStatus);
+router.post('/:id/messages', auth, bookingController.addBookingMessage);
 
 module.exports = router;

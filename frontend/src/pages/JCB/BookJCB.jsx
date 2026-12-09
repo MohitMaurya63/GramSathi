@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import { toast } from 'react-hot-toast';
 import { ArrowLeft, LoaderPinwheel, MapPin, Calendar, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import ProviderAvailabilityHint from '../../components/common/ProviderAvailabilityHint';
 
 const BookJCB = () => {
   const { id } = useParams();
@@ -124,6 +125,7 @@ const BookJCB = () => {
               />
             </div>
           </div>
+          <ProviderAvailabilityHint serviceType="JCB" providerId={id} selectedDate={formData.bookingDate} />
 
           <div>
             <label className="block text-[11px] font-semibold text-foreground mb-1">{isHi ? 'कार्य स्थल का पता' : 'Work Site Address'}</label>
