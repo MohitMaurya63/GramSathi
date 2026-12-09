@@ -6,10 +6,11 @@ import { useSocket } from '../../context/SocketContext';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import ConsoleLayout from '../../components/layout/ConsoleLayout';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { 
   LayoutDashboard, Wrench, Clock, User, 
   Plus, DollarSign, Activity, CalendarRange, 
-  X, Phone, MapPin, ShieldCheck, ArrowUpRight, BarChart3, FileSpreadsheet
+  X, Phone, MapPin, ShieldCheck, ArrowUpRight, BarChart3, FileSpreadsheet, Trash2, Star, Printer, CheckCircle2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RoleAnalyticsView, RoleReportsView } from '../../components/common/RoleAnalyticsReport';
@@ -72,6 +73,9 @@ const ProviderDashboard = ({ standalone = true }) => {
   const [vacationMode, setVacationMode] = useState(false);
   const [startHour, setStartHour] = useState("08:00");
   const [endHour, setEndHour] = useState("18:00");
+  const [upiInput, setUpiInput] = useState('');
+  const [savingUpi, setSavingUpi] = useState(false);
+  const [confirmState, setConfirmState] = useState({ open: false, title: '', message: '', onConfirm: null });
 
   const fetchDashboard = async () => {
     try {
@@ -180,6 +184,95 @@ const ProviderDashboard = ({ standalone = true }) => {
     }
   };
 
+  const handleMarkPaid = async (booking) => {
+    try {
+      await api.put(`/booking/${booking._id}/payment`, {
+        paymentStatus: 'paid',
+        paymentMethod: booking.paymentMethod || 'Cash',
+      });
+      toast.success(isHi ? 'भुगतान प्राप्त दर्ज हुआ' : 'Marked as Paid');
+      setBookings((prev) => prev.map((b) => (b._id === booking._id ? { ...b, paymentStatus: 'paid' } : b)));
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update payment');
+    }
+  };
+
+  const handlePrintInvoice = (b) => {
+    const amt = Number(b.totalAmount ?? b.amount ?? 0);
+    const earnings = Number(b.providerEarnings ?? Math.round(amt * 0.9));
+    const customer = b.user?.name || b.customerName || 'Customer';
+    const w = window.open('', '_blank', 'width=720,height=640');
+    if (!w) return;
+    w.document.write(`
+      <html><head><title>GramSathi Service Receipt</title>
+      <style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border:1px solid #ddd;font-size:13px}</style></head>
+      <body>
+        <h1>GramSathi — Service Job Receipt</h1>
+        <p style="font-size:12px;color:#555">Booking ID: ${(b._id || '').slice(-8).toUpperCase()} | Date: ${new Date(b.bookingDate || b.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
+        <table>
+          <tr><td><strong>Service</strong></td><td>${b.serviceName || b.serviceType}</td></tr>
+          <tr><td><strong>Customer</strong></td><td>${customer} (${b.user?.mobile || b.customerPhone || '—'})</td></tr>
+          <tr><td><strong>Address</strong></td><td>${b.address || b.village || '—'}</td></tr>
+          <tr><td><strong>Duration</strong></td><td>${b.durationHours || 1} hrs</td></tr>
+          <tr><td><strong>Total Amount</strong></td><td>₹${amt.toLocaleString('en-IN')}</td></tr>
+          <tr><td><strong>Provider Net Earnings</strong></td><td>₹${earnings.toLocaleString('en-IN')}</td></tr>
+          <tr><td><strong>Payment</strong></td><td>${b.paymentMethod || 'Cash'} (${b.paymentStatus || 'unpaid'})</td></tr>
+        </table>
+        <script>window.print();</script>
+      </body></html>
+    `);
+    w.document.close();
+  };
+
+  const handleToggleService = async (service) => {
+    try {
+      const nextAvail = !service.isAvailable;
+      await api.put(`/provider/${service.type.toLowerCase()}/${service.id}`, { isAvailable: nextAvail });
+      toast.success(nextAvail ? (isHi ? 'सेवा सक्रिय की गई' : 'Service resumed') : (isHi ? 'सेवा रोकी गई' : 'Service paused'));
+      fetchDashboard();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update availability');
+    }
+  };
+
+  const handleEditRate = async (service) => {
+    const val = window.prompt(isHi ? 'नया रेट (₹) दर्ज करें:' : `Enter new rate (₹) for ${service.name}:`, String(service.rate || 0));
+    if (val === null) return;
+    const num = Number(val);
+    if (!Number.isFinite(num) || num < 0) return toast.error('Invalid rate');
+    try {
+      await api.put(`/provider/${service.type.toLowerCase()}/${service.id}`, { rate: num });
+      toast.success(isHi ? 'रेट अपडेट हुआ' : 'Rate updated');
+      fetchDashboard();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update rate');
+    }
+  };
+
+  const handleUpdateGPS = (service) => {
+    if (!navigator.geolocation) return toast.error('GPS not supported');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          await api.put(`/provider/${service.type.toLowerCase()}/${service.id}/location`, {
+            longitude: pos.coords.longitude,
+            latitude: pos.coords.latitude,
+          });
+          toast.success(isHi ? 'GPS लोकेशन अपडेट हुई' : 'GPS location updated');
+          fetchDashboard();
+        } catch {
+          toast.error('Failed to save GPS location');
+        }
+      },
+      () => toast.error('Location permission denied')
+    );
+  };
+
+  const ratedBookings = bookings.filter((b) => b.review?.rating);
+  const avgProviderRating = ratedBookings.length > 0
+    ? (ratedBookings.reduce((s, b) => s + Number(b.review.rating || 0), 0) / ratedBookings.length).toFixed(1)
+    : null;
+
   const tabs = [
     { id: 'overview', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
     { id: 'services', label: isHi ? 'मेरी सेवाएं' : 'My Services', count: (dashboardData.services?.length || 0) + (myCustomListings?.length || 0), icon: Wrench },
@@ -195,7 +288,7 @@ const ProviderDashboard = ({ standalone = true }) => {
   const cancelledBookingsCount = bookings.filter((b) => ['cancelled', 'rejected'].includes(b.status)).length;
   const totalEarningsValue = dashboardData.stats.earnings || bookings
     .filter((b) => b.status === 'completed')
-    .reduce((sum, b) => sum + (Number(b.amount) || 0), 0);
+    .reduce((sum, b) => sum + (Number(b.totalAmount ?? b.amount) || 0), 0);
 
   const serviceTypeCounts = bookings.reduce((acc, b) => {
     const key = b.serviceType || (isHi ? 'अन्य' : 'Other');
@@ -334,16 +427,16 @@ const ProviderDashboard = ({ standalone = true }) => {
                               {booking.serviceType}
                             </span>
                             <h4 className="font-bold text-xs text-slate-900 dark:text-white truncate">
-                              {booking.serviceName}
+                              {booking.serviceName || booking.serviceType}
                             </h4>
                           </div>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            {booking.customerName} • {booking.village} • {booking.hours}
+                            {booking.user?.name || booking.customerName || 'Customer'} • {booking.address || booking.village || '—'} • {booking.durationHours ? `${booking.durationHours}h` : (booking.hours || '—')}
                           </p>
                         </div>
 
-                        <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto shrink-0">
-                          <span className="text-xs font-black text-slate-900 dark:text-white">₹{booking.amount}</span>
+                        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0 flex-wrap">
+                          <span className="text-xs font-black text-slate-900 dark:text-white">₹{Number(booking.totalAmount ?? booking.amount ?? 0).toLocaleString('en-IN')}</span>
 
                           {booking.status === 'pending' ? (
                             <div className="flex items-center gap-1.5">
@@ -372,6 +465,13 @@ const ProviderDashboard = ({ standalone = true }) => {
                               className="px-3 py-1 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
                             >
                               {['Tractor', 'JCB'].includes(booking.serviceType) ? 'Start Job (PIN)' : 'Complete (PIN)'}
+                            </button>
+                          ) : booking.status === 'in_progress' ? (
+                            <button
+                              onClick={() => handleBookingAction(booking._id, 'completed', booking)}
+                              className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+                            >
+                              Complete Job
                             </button>
                           ) : (
                             <span className="px-2.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-[10px] font-bold rounded-lg uppercase">
@@ -447,14 +547,16 @@ const ProviderDashboard = ({ standalone = true }) => {
                 </button>
               </div>
 
-              {dashboardData.services.length === 0 ? (
+              {dashboardData.services.length === 0 && myCustomListings.length === 0 ? (
                 <div className="py-10 text-center text-muted-foreground border border-dashed border-border rounded-2xl">
                   <p className="text-xs font-semibold">No live equipment or services listed yet. Click "+ Add Equipment" above to publish your first service.</p>
                 </div>
               ) : (
+              <div className="space-y-4">
+              {dashboardData.services.length > 0 && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {dashboardData.services.map((service, idx) => (
-                  <div key={idx} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
+                  <div key={service.id || idx} className="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
                     <div className="flex justify-between items-start">
                       <div className="flex items-center gap-2">
                         <span className="p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-sm font-bold">
@@ -465,23 +567,80 @@ const ProviderDashboard = ({ standalone = true }) => {
                           <span className="text-[10px] text-slate-400 font-bold uppercase">{service.type}</span>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-md">
-                        Active
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleService(service)}
+                        className={`px-2 py-0.5 text-[10px] font-bold rounded-md cursor-pointer ${
+                          service.isAvailable !== false ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {service.isAvailable !== false ? (isHi ? 'सक्रिय' : 'Active') : (isHi ? 'रुका हुआ' : 'Paused')}
+                      </button>
                     </div>
 
                     <div className="space-y-1 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
                       <div className="flex justify-between text-slate-600 dark:text-slate-400">
                         <span>Rate:</span>
-                        <strong className="text-slate-900 dark:text-white">{service.rate}</strong>
+                        <strong className="text-slate-900 dark:text-white">₹{service.rate}</strong>
                       </div>
                       <div className="flex justify-between text-slate-600 dark:text-slate-400">
                         <span>Village:</span>
-                        <strong>{service.village}</strong>
+                        <strong>{service.village || '—'}</strong>
                       </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <button type="button" onClick={() => handleEditRate(service)} className="px-2 py-1 rounded-lg bg-secondary hover:bg-secondary/80 text-[10px] font-bold cursor-pointer">
+                        {isHi ? 'रेट बदलें' : 'Edit Rate'}
+                      </button>
+                      <button type="button" onClick={() => handleUpdateGPS(service)} className="px-2 py-1 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer">
+                        <MapPin className="w-3 h-3" /> GPS
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmState({
+                          open: true,
+                          title: isHi ? 'सेवा हटाएं?' : 'Delete Service?',
+                          message: isHi ? `${service.name} (${service.type}) को हटाया जाएगा।` : `Remove ${service.name} (${service.type}) listing?`,
+                          onConfirm: async () => {
+                            await api.delete(`/provider/${service.type.toLowerCase()}/${service.id}`);
+                            toast.success(isHi ? 'सेवा हटाई गई' : 'Service removed');
+                            fetchDashboard();
+                          },
+                        })}
+                        className="p-1 rounded-lg text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
+              </div>
+              )}
+
+              {myCustomListings.length > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-extrabold uppercase text-muted-foreground">
+                    {isHi ? `कस्टम / अन्य सेवाएं (${myCustomListings.length})` : `Custom Category Services (${myCustomListings.length})`}
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {myCustomListings.map((item) => (
+                      <div key={item._id} className="bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-900/50 rounded-2xl p-3.5 space-y-1.5">
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <div className="text-xs font-bold text-foreground">{item.title}</div>
+                            <div className="text-[10px] text-emerald-600 font-bold uppercase">{item.category?.name || 'Custom Service'}</div>
+                          </div>
+                          <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] font-bold">
+                            ₹{item.rate || 0}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-muted-foreground">{[item.village, item.district].filter(Boolean).join(', ')}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               </div>
               )}
             </div>
@@ -503,25 +662,83 @@ const ProviderDashboard = ({ standalone = true }) => {
                   <option value="Completed">{isHi ? 'पूर्ण' : 'Completed'}</option>
                 </select>
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {filteredBookings.length === 0 ? (
                   <div className="py-6 text-center text-xs text-muted-foreground">
                     {isHi ? 'इस स्थिति में कोई बुकिंग नहीं है।' : 'No bookings match this status.'}
                   </div>
-                ) : filteredBookings.map((b, idx) => (
-                  <div key={b._id || idx} className="p-3 border border-slate-100 dark:border-slate-800 rounded-xl flex justify-between items-center text-xs">
-                    <div>
-                      <h4 className="font-bold text-slate-900 dark:text-white">{b.serviceName}</h4>
-                      <p className="text-[11px] text-slate-500">{b.customerName} ({b.customerPhone}) • {b.village}</p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-slate-900 dark:text-white">₹{b.amount}</span>
-                      <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px] rounded uppercase">
-                        {b.status}
-                      </span>
+                ) : filteredBookings.map((b, idx) => {
+                  const custName = b.user?.name || b.customerName || 'Customer';
+                  const custPhone = b.user?.mobile || b.customerPhone || '';
+                  const amt = Number(b.totalAmount ?? b.amount ?? 0);
+                  return (
+                  <div key={b._id || idx} className="p-3 border border-slate-100 dark:border-slate-800 rounded-xl space-y-2 text-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">{b.serviceType}</span>
+                          <h4 className="font-bold text-slate-900 dark:text-white">{b.serviceName || b.serviceType}</h4>
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            b.paymentStatus === 'paid' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-amber-500/10 text-amber-700'
+                          }`}>
+                            {b.paymentMethod || 'Cash'} · {b.paymentStatus || 'unpaid'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {custName} {custPhone ? `(${custPhone})` : ''} • {b.address || b.village || '—'}
+                          {b.bookingDate ? ` • ${new Date(b.bookingDate).toLocaleDateString('en-IN')}` : ''}
+                          {b.durationHours ? ` • ${b.durationHours}h` : ''}
+                        </p>
+                        {b.review?.rating && (
+                          <p className="text-[11px] text-amber-600 font-semibold">
+                            ★ {b.review.rating}/5 {b.review.comment ? `— "${b.review.comment}"` : ''}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        <span className="font-black text-slate-900 dark:text-white">₹{amt.toLocaleString('en-IN')}</span>
+                        {custPhone && (
+                          <a href={`tel:${custPhone}`} className="px-2 py-1 rounded-lg bg-emerald-500/10 text-emerald-700 text-[10px] font-bold inline-flex items-center gap-1">
+                            <Phone className="w-3 h-3" /> Call
+                          </a>
+                        )}
+                        {b.status === 'pending' && (
+                          <>
+                            <button onClick={() => handleBookingAction(b._id, 'accepted', b)} className="px-2.5 py-1 bg-emerald-600 text-white font-bold text-[10px] rounded-lg cursor-pointer">Accept</button>
+                            <button onClick={() => handleBookingAction(b._id, 'rejected', b)} className="px-2.5 py-1 bg-slate-200 text-slate-700 font-bold text-[10px] rounded-lg cursor-pointer">Decline</button>
+                          </>
+                        )}
+                        {b.status === 'accepted' && (
+                          <button
+                            onClick={() => handleBookingAction(b._id, ['Tractor', 'JCB'].includes(b.serviceType) ? 'in_progress' : 'completed', b)}
+                            className="px-2.5 py-1 bg-sky-600 text-white font-bold text-[10px] rounded-lg cursor-pointer"
+                          >
+                            {['Tractor', 'JCB'].includes(b.serviceType) ? 'Start Job (PIN)' : 'Complete (PIN)'}
+                          </button>
+                        )}
+                        {b.status === 'in_progress' && (
+                          <button onClick={() => handleBookingAction(b._id, 'completed', b)} className="px-2.5 py-1 bg-emerald-600 text-white font-bold text-[10px] rounded-lg cursor-pointer">
+                            Complete Job
+                          </button>
+                        )}
+                        {b.status === 'completed' && b.paymentStatus !== 'paid' && (
+                          <button onClick={() => handleMarkPaid(b)} className="px-2.5 py-1 bg-amber-600 text-white font-bold text-[10px] rounded-lg inline-flex items-center gap-1 cursor-pointer">
+                            <CheckCircle2 className="w-3 h-3" /> Mark Paid
+                          </button>
+                        )}
+                        {b.status === 'completed' && (
+                          <button onClick={() => handlePrintInvoice(b)} className="px-2.5 py-1 border border-border bg-background text-foreground font-bold text-[10px] rounded-lg inline-flex items-center gap-1 cursor-pointer">
+                            <Printer className="w-3 h-3" /> Bill
+                          </button>
+                        )}
+                        <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-[10px] rounded uppercase">
+                          {b.status}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -600,16 +817,52 @@ const ProviderDashboard = ({ standalone = true }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="text-slate-400">District & Village:</label>
                     <p className="font-bold text-slate-900 dark:text-white">{profileData.village}, {profileData.district}</p>
                   </div>
                   <div>
-                    <label className="text-slate-400">Payout UPI ID:</label>
-                    <p className="font-bold text-slate-900 dark:text-white">{profileData.upiId}</p>
+                    <label className="text-slate-400">Customer Rating:</label>
+                    <p className="font-bold text-amber-600 flex items-center gap-1">
+                      <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                      {avgProviderRating ? `${avgProviderRating}/5 (${ratedBookings.length} reviews)` : (isHi ? 'अभी कोई रेटिंग नहीं' : 'No ratings yet')}
+                    </p>
                   </div>
                 </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const nextUpi = (upiInput || profileData.upiId || '').trim();
+                    if (!nextUpi) return toast.error('Enter UPI ID');
+                    try {
+                      setSavingUpi(true);
+                      await api.put('/auth/profile', { upiId: nextUpi });
+                      setProfileData((p) => ({ ...p, upiId: nextUpi }));
+                      toast.success(isHi ? 'UPI ID सहेजी गई' : 'Payout UPI ID updated');
+                    } catch (err) {
+                      toast.error(err.response?.data?.message || 'Failed to save UPI ID');
+                    } finally {
+                      setSavingUpi(false);
+                    }
+                  }}
+                  className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2"
+                >
+                  <label className="block text-slate-400">Payout UPI ID:</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={upiInput || profileData.upiId || ''}
+                      onChange={(e) => setUpiInput(e.target.value)}
+                      placeholder="name@upi"
+                      className="flex-1 px-2.5 py-1.5 rounded-lg border border-border bg-background text-xs text-foreground"
+                    />
+                    <button type="submit" disabled={savingUpi} className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                      {savingUpi ? 'Saving...' : 'Save UPI'}
+                    </button>
+                  </div>
+                </form>
               </div>
             </div>
           )}
@@ -709,6 +962,14 @@ const ProviderDashboard = ({ standalone = true }) => {
       avatarLetter={profileData?.name || 'P'}
     >
       {mainContent}
+      <ConfirmDialog
+        isOpen={confirmState.open}
+        onClose={() => setConfirmState((p) => ({ ...p, open: false }))}
+        onConfirm={confirmState.onConfirm || (() => {})}
+        title={confirmState.title}
+        message={confirmState.message}
+        confirmText={isHi ? 'हाँ, हटाएं' : 'Delete'}
+      />
     </ConsoleLayout>
   );
 };

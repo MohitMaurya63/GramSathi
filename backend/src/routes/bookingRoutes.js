@@ -25,5 +25,6 @@ router.put('/:id/status',
   validateRequest,
   bookingController.updateStatus
 );
+router.put('/:id/payment', auth, bookingController.updatePaymentStatus);
 
 module.exports = router;

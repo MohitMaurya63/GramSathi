@@ -198,7 +198,7 @@ exports.getProviderBookings = asyncHandler(async (req, res) => {
     Booking, 
     { providerId: { $in: providerIds } }, 
     { skip: (page - 1) * limit, limit, page },
-    { populate: { path: 'user', select: 'name mobile email' }, sort: { createdAt: -1 } }
+    { populate: [{ path: 'user', select: 'name mobile email' }, { path: 'review', select: 'rating comment createdAt' }], sort: { createdAt: -1 } }
   );
 
   if (Array.isArray(result.data)) {
@@ -323,4 +323,30 @@ exports.updateStatus = asyncHandler(async (req, res) => {
   });
 
   res.status(200).json(booking);
+});
+
+exports.updatePaymentStatus = asyncHandler(async (req, res) => {
+  const { paymentStatus = 'paid', paymentMethod, upiTransactionId } = req.body;
+  const booking = await Booking.findById(req.params.id);
+  if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+  let providerOwner;
+  if (booking.serviceType === 'Tractor') providerOwner = (await Tractor.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'JCB') providerOwner = (await JCB.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'Labour') providerOwner = (await Labour.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Electrician') providerOwner = (await Electrician.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Plumber') providerOwner = (await Plumber.findById(booking.providerId))?.user;
+
+  const isProvider = providerOwner && req.userData.userId === providerOwner.toString();
+  const isAdmin = req.userData.role === 'admin' || req.userData.role === 'super_admin';
+  if (!isProvider && !isAdmin) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+
+  if (['unpaid', 'paid', 'refunded'].includes(paymentStatus)) booking.paymentStatus = paymentStatus;
+  if (['Cash', 'UPI Direct', 'Offline'].includes(paymentMethod)) booking.paymentMethod = paymentMethod;
+  if (upiTransactionId !== undefined) booking.upiTransactionId = String(upiTransactionId).trim();
+  await booking.save();
+
+  res.status(200).json({ message: 'Payment status updated', booking });
 });

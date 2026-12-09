@@ -20,11 +20,11 @@ exports.getDashboardData = asyncHandler(async (req, res) => {
 
   // Normalize service data for the frontend
   const services = [
-    ...tractors.map(t => ({ id: t._id, type: 'Tractor', name: t.tractorType, rate: t.ratePerHour, isAvailable: t.isAvailable, village: t.village, brand: t.brand, location: t.location })),
-    ...jcbs.map(j => ({ id: j._id, type: 'JCB', name: 'JCB Service', rate: j.ratePerHour, isAvailable: j.isAvailable, village: j.village, location: j.location })),
-    ...labours.map(l => ({ id: l._id, type: 'Labour', name: l.skillType, rate: l.dailyRate, isAvailable: l.isAvailable, village: l.village, experienceYears: l.experienceYears, location: l.location })),
-    ...electricians.map(e => ({ id: e._id, type: 'Electrician', name: 'Electrician', rate: e.visitCharge, isAvailable: e.isAvailable, village: e.village, experienceYears: e.experienceYears, location: e.location, specialization: e.specialization })),
-    ...plumbers.map(p => ({ id: p._id, type: 'Plumber', name: 'Plumber', rate: p.visitCharge, isAvailable: p.isAvailable, village: p.village, experienceYears: p.experienceYears, location: p.location, specialization: p.specialization }))
+    ...tractors.map(t => ({ id: t._id, type: 'Tractor', name: t.tractorType, rate: t.ratePerHour, isAvailable: t.isAvailable, availability: t.availability, village: t.village, brand: t.brand, location: t.location })),
+    ...jcbs.map(j => ({ id: j._id, type: 'JCB', name: 'JCB Service', rate: j.ratePerHour, isAvailable: j.isAvailable, availability: j.availability, village: j.village, location: j.location })),
+    ...labours.map(l => ({ id: l._id, type: 'Labour', name: l.skillType, rate: l.dailyRate, isAvailable: l.isAvailable, availability: l.availability, village: l.village, experienceYears: l.experienceYears, location: l.location })),
+    ...electricians.map(e => ({ id: e._id, type: 'Electrician', name: 'Electrician', rate: e.visitCharge, isAvailable: e.isAvailable, availability: e.availability, village: e.village, experienceYears: e.experienceYears, location: e.location, specialization: e.specialization })),
+    ...plumbers.map(p => ({ id: p._id, type: 'Plumber', name: 'Plumber', rate: p.visitCharge, isAvailable: p.isAvailable, availability: p.availability, village: p.village, experienceYears: p.experienceYears, location: p.location, specialization: p.specialization }))
   ];
 
   const providerIds = services.map(s => s.id);
@@ -165,4 +165,50 @@ exports.updateAvailability = asyncHandler(async (req, res) => {
   }
 
   res.status(200).json({ message: 'Availability updated successfully', availability: service.availability });
+});
+
+exports.updateService = asyncHandler(async (req, res) => {
+  const { serviceType, id } = req.params;
+  const { rate, isAvailable } = req.body;
+  const userId = req.userData.userId;
+
+  const modelMap = {
+    tractor: { Model: Tractor, rateKey: 'ratePerHour', ownerKey: 'owner' },
+    jcb: { Model: JCB, rateKey: 'ratePerHour', ownerKey: 'owner' },
+    labour: { Model: Labour, rateKey: 'dailyRate', ownerKey: 'user' },
+    electrician: { Model: Electrician, rateKey: 'visitCharge', ownerKey: 'user' },
+    plumber: { Model: Plumber, rateKey: 'visitCharge', ownerKey: 'user' },
+  };
+  const cfg = modelMap[serviceType.toLowerCase()];
+  if (!cfg) return res.status(400).json({ message: 'Invalid service type' });
+
+  const update = {};
+  if (rate !== undefined && Number(rate) >= 0) update[cfg.rateKey] = Number(rate);
+  if (isAvailable !== undefined) update.isAvailable = Boolean(isAvailable);
+
+  const service = await cfg.Model.findOneAndUpdate(
+    { _id: id, [cfg.ownerKey]: userId },
+    { $set: update },
+    { new: true }
+  );
+  if (!service) return res.status(404).json({ message: `${serviceType} not found or unauthorized` });
+  res.status(200).json({ message: 'Service updated', data: service });
+});
+
+exports.deleteService = asyncHandler(async (req, res) => {
+  const { serviceType, id } = req.params;
+  const userId = req.userData.userId;
+  const modelMap = {
+    tractor: { Model: Tractor, ownerKey: 'owner' },
+    jcb: { Model: JCB, ownerKey: 'owner' },
+    labour: { Model: Labour, ownerKey: 'user' },
+    electrician: { Model: Electrician, ownerKey: 'user' },
+    plumber: { Model: Plumber, ownerKey: 'user' },
+  };
+  const cfg = modelMap[serviceType.toLowerCase()];
+  if (!cfg) return res.status(400).json({ message: 'Invalid service type' });
+
+  const deleted = await cfg.Model.findOneAndDelete({ _id: id, [cfg.ownerKey]: userId });
+  if (!deleted) return res.status(404).json({ message: `${serviceType} not found or unauthorized` });
+  res.status(200).json({ message: `${serviceType} service removed` });
 });
