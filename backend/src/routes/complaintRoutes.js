@@ -283,7 +283,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     ...(officer.role === 'district_admin' ? { district: exactRx(officer.district) } : {}),
   };
 
-  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, officers, notices] = await Promise.all([
+  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, officers, notices, works] = await Promise.all([
     PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).limit(100).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
@@ -305,6 +305,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     ]),
     User.find(officerQuery).select('name email mobile role state district block village wardNumber status').sort({ village: 1, role: 1 }).lean(),
     Announcement.find(noticeQuery).sort({ createdAt: -1 }).limit(30),
+    PanchayatWork.find(baseScope).sort({ createdAt: -1 }).limit(80).lean(),
   ]);
 
   const complaints = complaintsRaw.map((c) => ({
@@ -328,6 +329,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     officers,
     data: complaints,
     notices,
+    works,
   });
 }));
 
@@ -851,13 +853,17 @@ router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_adm
   res.status(201).json({ data: work, message: 'Vikas Karya added successfully' });
 }));
 
-router.put('/works/:id', auth, authorize('panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.put('/works/:id', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const work = await PanchayatWork.findById(req.params.id);
   if (!work) return res.status(404).json({ message: 'Work record not found' });
 
-  const officer = await User.findById(req.userData.userId).select('role village').lean();
+  const officer = await User.findById(req.userData.userId).select('role village district').lean();
   if (['panchayat_admin', 'sachiv'].includes(officer.role)) {
     if (!officer.village || work.village.toLowerCase() !== officer.village.trim().toLowerCase()) {
+      return res.status(403).json({ message: 'Access denied' });
+    }
+  } else if (officer.role === 'block_admin' && officer.district) {
+    if (work.district && work.district.toLowerCase() !== officer.district.trim().toLowerCase()) {
       return res.status(403).json({ message: 'Access denied' });
     }
   }

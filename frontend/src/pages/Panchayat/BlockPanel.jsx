@@ -41,9 +41,18 @@ const BlockPanel = ({ standalone = true }) => {
   const [works, setWorks] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [notices, setNotices] = useState([]);
+  const defaultExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  };
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
+  const [remarks, setRemarks] = useState({});
+  const [updatingId, setUpdatingId] = useState(null);
+  const [updatingWorkId, setUpdatingWorkId] = useState(null);
 
   const loadBlock = useCallback(async () => {
     try {
@@ -55,7 +64,11 @@ const BlockPanel = ({ standalone = true }) => {
       setPanchayats(res.data?.panchayats || []);
       setOfficers(res.data?.officers || []);
       setWorks(res.data?.works || []);
-      setComplaints(res.data?.data || []);
+      const list = res.data?.data || [];
+      setComplaints(list);
+      const r = {};
+      list.forEach((c) => { r[c._id] = c.officerRemark || ''; });
+      setRemarks(r);
       setNotices(res.data?.notices || []);
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'ब्लॉक पैनल लोड नहीं हो सका' : 'Failed to load Block Panel'));
@@ -69,9 +82,37 @@ const BlockPanel = ({ standalone = true }) => {
     loadBlock();
   }, [loadBlock, isHi]);
 
+  const handleStatusUpdate = async (id, nextStatus) => {
+    try {
+      setUpdatingId(id);
+      await api.put(`/complaints/${id}/status`, { status: nextStatus, officerRemark: remarks[id] || '' });
+      toast.success(isHi ? `स्थिति "${statusLabel(nextStatus)}" अपडेट हुई` : `Updated to ${nextStatus}`);
+      loadBlock();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'अपडेट विफल' : 'Update failed'));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleUpdateWorkProgress = async (work, nextProgress) => {
+    const pct = Math.max(0, Math.min(100, Number(nextProgress)));
+    const nextStatus = pct >= 100 ? 'Completed' : pct > 0 ? 'Ongoing' : 'Planned';
+    try {
+      setUpdatingWorkId(work._id);
+      await api.put(`/complaints/works/${work._id}`, { progress: pct, status: nextStatus });
+      toast.success(isHi ? `प्रगति ${pct}% अपडेट हुई` : `Work updated to ${pct}%`);
+      loadBlock();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'अपडेट विफल' : 'Update failed'));
+    } finally {
+      setUpdatingWorkId(null);
+    }
+  };
+
   const handlePublishNotice = async (e) => {
     e.preventDefault();
-    if (!noticeTitle.trim() || !noticeContent.trim()) return;
+    if (!noticeTitle.trim() || !noticeContent.trim() || !noticeExpiry) return;
     try {
       setPublishing(true);
       await api.post('/complaints/notices', {
@@ -79,10 +120,12 @@ const BlockPanel = ({ standalone = true }) => {
         content: noticeContent.trim(),
         district: officer?.district || '',
         state: officer?.state || '',
+        expiryDate: noticeExpiry,
       });
       toast.success(isHi ? 'ब्लॉक सूचना प्रकाशित हुई!' : 'Block notice published!');
       setNoticeTitle('');
       setNoticeContent('');
+      setNoticeExpiry(defaultExpiry());
       loadBlock();
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'प्रकाशन विफल रहा' : 'Publish failed'));
@@ -214,37 +257,92 @@ const BlockPanel = ({ standalone = true }) => {
       )}
 
       {activeTab === 'complaints' && (
-        <div className="bg-card rounded-xl border border-border p-3 space-y-2 shadow-xs">
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
           {complaints.length === 0 ? (
             <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई शिकायत नहीं।' : 'No complaints.'}</div>
           ) : complaints.map((c) => (
-            <div key={c._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-bold text-foreground">{c.ticketId} · {c.village} · {c.category}</div>
-                <div className="text-[11px] text-muted-foreground">{c.description}</div>
+            <div key={c._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-foreground">{c.ticketId} · {c.village} · {c.category}</div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{c.description}</div>
+                </div>
+                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary shrink-0">{statusLabel(c.status)}</span>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary">{statusLabel(c.status)}</span>
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
+                <input
+                  type="text"
+                  value={remarks[c._id] || ''}
+                  onChange={(e) => setRemarks((prev) => ({ ...prev, [c._id]: e.target.value }))}
+                  placeholder={isHi ? 'BDO अधिकारी टिप्पणी लिखें...' : 'Write BDO remark / action note...'}
+                  className="flex-1 min-w-[180px] px-2.5 py-1 text-xs rounded-lg border border-border bg-background"
+                />
+                {['Submitted', 'In Progress', 'Resolved'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    disabled={updatingId === c._id || c.status === st}
+                    onClick={() => handleStatusUpdate(c._id, st)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                      c.status === st
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-background text-foreground border-border hover:border-emerald-500'
+                    }`}
+                  >
+                    {statusLabel(st)}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
         </div>
       )}
 
       {activeTab === 'works' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {works.length === 0 ? (
             <div className="col-span-2 bg-card p-6 rounded-xl border border-border text-center text-xs text-muted-foreground">{isHi ? 'कोई विकास कार्य नहीं।' : 'No works recorded.'}</div>
-          ) : works.map((w) => (
-            <div key={w._id} className="bg-card p-3 rounded-xl border border-border space-y-1.5">
-              <div className="flex justify-between text-xs font-bold text-foreground">
-                <span>{w.title}</span>
-                <span className="text-emerald-600">₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+          ) : works.map((w) => {
+            const gallery = Array.from(new Set([...(Array.isArray(w.photos) ? w.photos : []), ...(w.imageUrl ? [w.imageUrl] : [])].filter(Boolean)));
+            return (
+              <div key={w._id} className="bg-card p-3 rounded-xl border border-border space-y-2">
+                <div className="flex justify-between text-xs font-bold text-foreground gap-2">
+                  <span className="truncate">{w.title}</span>
+                  <span className="text-emerald-600 shrink-0">₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">{w.village} · {w.wardNumber} · {w.progress || 0}% ({statusLabel(w.status)})</div>
+                <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                  <div className="h-full bg-emerald-600 transition-all" style={{ width: `${w.progress || 0}%` }} />
+                </div>
+                {gallery.length > 0 && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {gallery.map((imgUrl, idx) => (
+                      <a key={imgUrl + idx} href={imgUrl} target="_blank" rel="noreferrer" className="shrink-0 w-12 h-12 rounded-lg overflow-hidden border border-border">
+                        <img src={imgUrl} alt={`${w.title} ${idx + 1}`} className="w-full h-full object-cover" />
+                      </a>
+                    ))}
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[25, 50, 75, 100].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      disabled={updatingWorkId === w._id}
+                      onClick={() => handleUpdateWorkProgress(w, pct)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                        Number(w.progress) === pct
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-background text-foreground border-border hover:border-emerald-500'
+                      }`}
+                    >
+                      {pct === 100 ? (isHi ? '100% पूर्ण' : '100% Done') : `${pct}%`}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <div className="text-[11px] text-muted-foreground">{w.village} · {w.wardNumber} · {w.progress || 0}% ({statusLabel(w.status)})</div>
-              <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
-                <div className="h-full bg-emerald-600" style={{ width: `${w.progress || 0}%` }} />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -268,6 +366,10 @@ const BlockPanel = ({ standalone = true }) => {
             <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'ब्लॉक सूचना जारी करें' : 'Publish Block Notice'}</h3>
             <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'विवरण लिखें...' : 'Official block notice...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            <div>
+              <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
+              <input type="date" value={noticeExpiry} min={new Date().toISOString().split('T')[0]} onChange={(e) => setNoticeExpiry(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            </div>
             <button type="submit" disabled={publishing} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
               <Send className="w-3.5 h-3.5" /> {publishing ? (isHi ? 'जारी हो रहा...' : 'Publishing...') : (isHi ? 'प्रकाशित करें' : 'Publish')}
             </button>

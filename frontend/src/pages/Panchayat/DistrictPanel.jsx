@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone, CheckCircle2,
   Clock, AlertCircle, Search, MapPin, RefreshCw, UserPlus, Send, Trash2, ExternalLink,
-  BarChart3, LayoutDashboard, FileSpreadsheet
+  BarChart3, LayoutDashboard, FileSpreadsheet, Hammer
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -45,9 +45,12 @@ const DistrictPanel = ({ standalone = false }) => {
   // Filters
   const [villageFilter, setVillageFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [remarks, setRemarks] = useState({});
   const [updatingId, setUpdatingId] = useState(null);
+  const [works, setWorks] = useState([]);
+  const [updatingWorkId, setUpdatingWorkId] = useState(null);
 
   // Assign Officer Form
   const [assignEmail, setAssignEmail] = useState('');
@@ -57,9 +60,15 @@ const DistrictPanel = ({ standalone = false }) => {
   const [assigning, setAssigning] = useState(false);
 
   // Notice Form
+  const defaultExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  };
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
   const [noticeVillage, setNoticeVillage] = useState('');
+  const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -67,7 +76,8 @@ const DistrictPanel = ({ standalone = false }) => {
       setLoading(true);
       const params = new URLSearchParams();
       if (villageFilter !== 'all') params.set('village', villageFilter);
-      if (statusFilter !== 'all') params.set('status', statusFilter);
+      if (escalatedOnly) params.set('escalated', 'true');
+      else if (statusFilter !== 'all') params.set('status', statusFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
       const res = await api.get(`/complaints/district-overview?${params.toString()}`);
       setOfficer(res.data?.officer || null);
@@ -75,6 +85,7 @@ const DistrictPanel = ({ standalone = false }) => {
       setStats(res.data?.stats || {});
       setPanchayats(res.data?.panchayats || []);
       setOfficers(res.data?.officers || []);
+      setWorks(res.data?.works || []);
       const list = res.data?.data || [];
       setComplaints(list);
       setNotices(res.data?.notices || []);
@@ -86,7 +97,7 @@ const DistrictPanel = ({ standalone = false }) => {
     } finally {
       setLoading(false);
     }
-  }, [villageFilter, statusFilter, searchQuery]);
+  }, [villageFilter, statusFilter, escalatedOnly, searchQuery]);
 
   useEffect(() => {
     document.title = isHi ? 'ज़िला पंचायत मॉनिटर | ग्राम साथी' : 'District Panchayat Monitor | GramSathi';
@@ -131,9 +142,24 @@ const DistrictPanel = ({ standalone = false }) => {
     }
   };
 
+  const handleUpdateWorkProgress = async (work, nextProgress) => {
+    const pct = Math.max(0, Math.min(100, Number(nextProgress)));
+    const nextStatus = pct >= 100 ? 'Completed' : pct > 0 ? 'Ongoing' : 'Planned';
+    try {
+      setUpdatingWorkId(work._id);
+      await api.put(`/complaints/works/${work._id}`, { progress: pct, status: nextStatus });
+      toast.success(isHi ? `प्रगति ${pct}% अपडेट हुई` : `Work updated to ${pct}%`);
+      loadData();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'अपडेट विफल' : 'Update failed'));
+    } finally {
+      setUpdatingWorkId(null);
+    }
+  };
+
   const handlePublishNotice = async (e) => {
     e.preventDefault();
-    if (!noticeTitle.trim() || !noticeContent.trim()) return;
+    if (!noticeTitle.trim() || !noticeContent.trim() || !noticeExpiry) return;
     try {
       setPublishing(true);
       await api.post('/complaints/notices', {
@@ -142,11 +168,13 @@ const DistrictPanel = ({ standalone = false }) => {
         village: noticeVillage.trim(),
         district: officer?.district || '',
         state: officer?.state || '',
+        expiryDate: noticeExpiry,
       });
       toast.success(isHi ? 'ज़िला सूचना प्रकाशित हुई!' : 'District notice published!');
       setNoticeTitle('');
       setNoticeContent('');
       setNoticeVillage('');
+      setNoticeExpiry(defaultExpiry());
       loadData();
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'प्रकाशन विफल रहा' : 'Publish failed'));
@@ -163,6 +191,7 @@ const DistrictPanel = ({ standalone = false }) => {
     { id: 'dashboard', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
     { id: 'panchayats', label: isHi ? 'ग्राम पंचायतें' : 'Panchayats', count: stats.panchayatCount || 0, icon: Building2 },
     { id: 'complaints', label: isHi ? 'शिकायत निगरानी' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
+    { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'officers', label: isHi ? 'अधिकारी टीम' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ज़िला सूचनाएं' : 'Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -317,7 +346,7 @@ const DistrictPanel = ({ standalone = false }) => {
             </select>
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setEscalatedOnly(false); }}
               className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
             >
               <option value="all">{isHi ? 'सभी स्थिति' : 'All Statuses'}</option>
@@ -325,6 +354,17 @@ const DistrictPanel = ({ standalone = false }) => {
               <option value="In Progress">{isHi ? 'प्रगति पर' : 'In Progress'}</option>
               <option value="Resolved">{isHi ? 'निस्तारित' : 'Resolved'}</option>
             </select>
+            <button
+              type="button"
+              onClick={() => setEscalatedOnly((v) => !v)}
+              className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border cursor-pointer ${
+                escalatedOnly
+                  ? 'bg-rose-600 text-white border-rose-600'
+                  : 'bg-white dark:bg-slate-900 text-rose-600 border-rose-200 dark:border-rose-800 hover:bg-rose-50'
+              }`}
+            >
+              {isHi ? `अतिदेय 7d+ (${stats.escalated || 0})` : `Overdue 7d+ (${stats.escalated || 0})`}
+            </button>
           </div>
 
           {complaints.length === 0 ? (
@@ -457,6 +497,86 @@ const DistrictPanel = ({ standalone = false }) => {
         </div>
       )}
 
+      {/* TAB 3B: DISTRICT VIKAS KARYA & BUDGET */}
+      {activeTab === 'works' && (() => {
+        const totalBudget = works.reduce((acc, w) => acc + (Number(w.budget) || 0), 0);
+        const completedCount = works.filter((w) => w.status === 'Completed' || Number(w.progress) >= 100).length;
+        return (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल विकास कार्य' : 'Total Works'}</div>
+                <div className="text-lg font-black text-foreground">{works.length}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'स्वीकृत बजट' : 'Sanctioned Budget'}</div>
+                <div className="text-lg font-black text-emerald-600">₹{totalBudget.toLocaleString('en-IN')}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3 col-span-2 sm:col-span-1">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'पूर्ण कार्य' : 'Completed'}</div>
+                <div className="text-lg font-black text-sky-600">{completedCount} / {works.length}</div>
+              </div>
+            </div>
+
+            {works.length === 0 ? (
+              <div className="bg-card rounded-xl border border-border p-8 text-center text-xs text-muted-foreground">
+                {isHi ? 'ज़िले में अभी कोई विकास कार्य दर्ज नहीं है।' : 'No development works logged in this district yet.'}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                {works.map((w) => {
+                  const gallery = Array.from(new Set([...(Array.isArray(w.photos) ? w.photos : []), ...(w.imageUrl ? [w.imageUrl] : [])].filter(Boolean)));
+                  return (
+                    <div key={w._id} className="bg-card rounded-xl border border-border p-3.5 space-y-2 shadow-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-xs font-bold text-foreground">{w.title}</h3>
+                          <p className="text-[11px] text-muted-foreground">
+                            {w.village}{w.wardNumber ? ` (${w.wardNumber})` : ''} · {w.category} · <strong className="text-emerald-600">₹{Number(w.budget || 0).toLocaleString('en-IN')}</strong>
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">
+                          {w.progress || 0}% ({w.status})
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-600 transition-all" style={{ width: `${w.progress || 0}%` }} />
+                      </div>
+                      {gallery.length > 0 && (
+                        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                          {gallery.map((imgUrl, idx) => (
+                            <a key={imgUrl + idx} href={imgUrl} target="_blank" rel="noreferrer" className="shrink-0 w-12 h-12 rounded-lg overflow-hidden border border-border">
+                              <img src={imgUrl} alt={`${w.title} ${idx + 1}`} className="w-full h-full object-cover" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        {[25, 50, 75, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            disabled={updatingWorkId === w._id}
+                            onClick={() => handleUpdateWorkProgress(w, pct)}
+                            className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                              Number(w.progress) === pct
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-background text-foreground border-border hover:border-emerald-500'
+                            }`}
+                          >
+                            {pct === 100 ? (isHi ? '100% पूर्ण' : '100% Done') : `${pct}%`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* TAB 4: DISTRICT NOTICES */}
       {activeTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -467,6 +587,10 @@ const DistrictPanel = ({ standalone = false }) => {
             <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'सूचना का शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'आधिकारिक ज़िला निर्देश...' : 'Official district directive...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 resize-none" required />
             <input type="text" value={noticeVillage} onChange={(e) => setNoticeVillage(e.target.value)} placeholder={isHi ? 'विशिष्ट गाँव (पूरे ज़िले के लिए खाली छोड़ें)' : 'Specific village (leave empty for whole district)'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
+              <input type="date" value={noticeExpiry} min={new Date().toISOString().split('T')[0]} onChange={(e) => setNoticeExpiry(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" required />
+            </div>
             <button type="submit" disabled={publishing} className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
               <Send className="w-3.5 h-3.5" /> {publishing ? (isHi ? 'प्रकाशित हो रहा है...' : 'Publishing...') : (isHi ? 'सूचना प्रकाशित करें' : 'Publish Notice')}
             </button>
