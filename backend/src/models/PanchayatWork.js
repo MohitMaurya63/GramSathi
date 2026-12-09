@@ -20,6 +20,7 @@ const panchayatWorkSchema = new mongoose.Schema({
   },
   state: { type: String, trim: true, default: '', index: true },
   district: { type: String, trim: true, default: '', index: true },
+  block: { type: String, trim: true, default: '', index: true },
   village: { type: String, required: true, trim: true, index: true },
   wardNumber: { type: String, trim: true, default: '' },
   startDate: { type: Date },

@@ -768,7 +768,19 @@ const PanchayatHub = () => {
                     </div>
                   )}
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-xs font-extrabold text-foreground">{n.title}</h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {n.type === 'circular' && (
+                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-indigo-600 text-white shrink-0">
+                          {n.goNumber ? `GO ${n.goNumber}` : 'GO Circular'}
+                        </span>
+                      )}
+                      {n.type === 'show_cause' && (
+                        <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-rose-600 text-white shrink-0">
+                          {isHi ? 'चेतावनी' : 'Notice'}
+                        </span>
+                      )}
+                      <h3 className="text-xs font-extrabold text-foreground">{n.title}</h3>
+                    </div>
                     {n.priority === 'High' && (
                       <span className="px-1.5 py-0.5 text-[9px] font-bold uppercase rounded bg-rose-500/10 text-rose-600 shrink-0">
                         {isHi ? 'जरूरी' : 'Important'}
@@ -778,9 +790,22 @@ const PanchayatHub = () => {
                   <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-3">{n.content}</p>
                   <div className="flex items-center justify-between pt-1 text-[10px] text-muted-foreground">
                     <span>{n.createdAt ? new Date(n.createdAt).toLocaleDateString('en-IN') : (isHi ? 'ग्राम पंचायत कार्यालय' : 'Gram Panchayat Office')}</span>
-                    <span className="text-emerald-600 font-bold">
-                      {isHi ? 'पूरा पढ़ें →' : 'View Details →'}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      {n.attachmentUrl && (
+                        <a
+                          href={n.attachmentUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-indigo-600 font-bold hover:underline"
+                        >
+                          📄 PDF
+                        </a>
+                      )}
+                      <span className="text-emerald-600 font-bold">
+                        {isHi ? 'पूरा पढ़ें →' : 'View Details →'}
+                      </span>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -1006,9 +1031,40 @@ const PanchayatHub = () => {
                         </div>
                       )}
                     </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">
-                      {app.status}
-                    </span>
+                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                        {app.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const w = window.open('', '_blank', 'width=720,height=640');
+                          if (!w) return;
+                          w.document.write(`
+                            <html><head><title>GramSathi Receipt - ${app.schemeOrCrop}</title>
+                            <style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border:1px solid #ddd;font-size:13px}.badge{display:inline-block;padding:4px 10px;border-radius:4px;background:#e6f4ea;color:#137333;font-weight:bold;font-size:12px}</style></head>
+                            <body>
+                              <h1>GramSathi Digital Gram Panchayat — Application Receipt</h1>
+                              <p style="font-size:12px;color:#555">Reference ID: ${(app._id || '').slice(-8).toUpperCase()} | Date: ${new Date(app.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
+                              <table>
+                                <tr><td><strong>Applicant</strong></td><td>${app.citizenName || user?.name || 'Citizen'}</td></tr>
+                                <tr><td><strong>Village / District</strong></td><td>${[app.village || village, app.district || district].filter(Boolean).join(', ')}</td></tr>
+                                <tr><td><strong>Certificate / Scheme</strong></td><td>${app.schemeOrCrop}</td></tr>
+                                <tr><td><strong>Status</strong></td><td><span class="badge">${app.status}</span></td></tr>
+                                <tr><td><strong>Details</strong></td><td>${app.details || '—'}</td></tr>
+                                ${app.expertReply ? `<tr><td><strong>Officer Remark</strong></td><td>${app.expertReply}</td></tr>` : ''}
+                              </table>
+                              <p style="margin-top:24px;font-size:11px;color:#666">Generated via GramSathi Portal. Verify status online at /panchayat?tab=certificates</p>
+                              <script>window.print();</script>
+                            </body></html>
+                          `);
+                          w.document.close();
+                        }}
+                        className="px-2 py-0.5 rounded border border-border bg-card hover:bg-secondary text-[10px] font-bold text-foreground cursor-pointer"
+                      >
+                        🖨 {isHi ? 'रसीद प्रिंट' : 'Print Receipt'}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1369,11 +1425,18 @@ const PanchayatHub = () => {
             <p className="text-xs text-foreground leading-relaxed whitespace-pre-line">{selectedNotice.content}</p>
             <div className="flex items-center justify-between pt-2 border-t border-border/60 text-[11px] text-muted-foreground">
               <span>{selectedNotice.createdAt ? new Date(selectedNotice.createdAt).toLocaleDateString('en-IN') : ''}</span>
-              {selectedNotice.link && (
-                <a href={selectedNotice.link} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-1">
-                  {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
+              <div className="flex items-center gap-3">
+                {selectedNotice.attachmentUrl && (
+                  <a href={selectedNotice.attachmentUrl} target="_blank" rel="noreferrer" className="text-indigo-600 font-bold hover:underline inline-flex items-center gap-1">
+                    📄 {selectedNotice.attachmentName || (isHi ? 'GO PDF डाउनलोड' : 'Download GO PDF')}
+                  </a>
+                )}
+                {selectedNotice.link && (
+                  <a href={selectedNotice.link} target="_blank" rel="noreferrer" className="text-emerald-600 font-bold hover:underline inline-flex items-center gap-1">
+                    {isHi ? 'लिंक खोलें' : 'Open Link'} <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         </div>

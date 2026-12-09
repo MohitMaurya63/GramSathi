@@ -6,6 +6,7 @@ const GramSabhaMeeting = require('../models/GramSabhaMeeting');
 const PanchayatFundEntry = require('../models/PanchayatFundEntry');
 const WardSurvey = require('../models/WardSurvey');
 const BlockInspection = require('../models/BlockInspection');
+const PanchayatAsset = require('../models/PanchayatAsset');
 const Announcement = require('../models/Announcement');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
@@ -18,6 +19,10 @@ const asyncHandler = require('../utils/asyncHandler');
 
 const escapeRegex = (s = '') => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const exactRx = (s = '') => new RegExp(`^${escapeRegex(s.trim())}$`, 'i');
+const activeNoticeFilter = () => ({
+  isActive: true,
+  $or: [{ expiryDate: { $exists: false } }, { expiryDate: null }, { expiryDate: { $gt: new Date() } }],
+});
 
 // ==========================================
 // 1. PUBLIC / CITIZEN-SCOPED COMPLAINTS
@@ -121,6 +126,8 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
           submitted: { $sum: { $cond: [{ $eq: ['$status', 'Submitted'] }, 1, 0] } },
           inProgress: { $sum: { $cond: [{ $eq: ['$status', 'In Progress'] }, 1, 0] } },
           resolved: { $sum: { $cond: [{ $eq: ['$status', 'Resolved'] }, 1, 0] } },
+          avgRating: { $avg: '$citizenRating' },
+          ratedCount: { $sum: { $cond: [{ $ne: ['$citizenRating', null] }, 1, 0] } },
         },
       },
       { $sort: { total: -1 } },
@@ -130,7 +137,7 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
       ...(officer.role === 'state_admin' ? { state: exactRx(officer.state) } : {}),
     }).select('name email mobile role state district block village status').sort({ role: 1, district: 1 }).limit(150).lean(),
     Announcement.find({
-      isActive: true,
+      ...activeNoticeFilter(),
       ...(officer.role === 'state_admin' ? { state: exactRx(officer.state) } : {}),
     }).sort({ createdAt: -1 }).limit(30),
     PanchayatWork.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
@@ -192,15 +199,20 @@ router.get('/block-overview', auth, authorize('block_admin', 'district_admin', '
   }
 
   const workScope = officer.role === 'block_admin' && officer.district
-    ? { district: exactRx(officer.district) }
+    ? {
+        district: exactRx(officer.district),
+        $or: [{ block: exactRx(officer.block) }, { block: { $in: ['', null] } }, { block: { $exists: false } }],
+      }
     : {};
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
-  const [complaints, total, submitted, inProgress, resolved, panchayats, officers, works, notices] = await Promise.all([
-    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100),
+  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, officers, works, notices] = await Promise.all([
+    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Resolved' }),
+    PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted', createdAt: { $lte: sevenDaysAgo } }),
     PanchayatComplaint.aggregate([
       { $match: baseScope },
       {
@@ -220,10 +232,15 @@ router.get('/block-overview', auth, authorize('block_admin', 'district_admin', '
     }).select('name email mobile role village block district wardNumber status').sort({ village: 1, role: 1 }).limit(150).lean(),
     PanchayatWork.find(workScope).sort({ createdAt: -1 }).limit(60),
     Announcement.find({
-      isActive: true,
+      ...activeNoticeFilter(),
       ...(officer.role === 'block_admin' ? { district: exactRx(officer.district) } : {}),
     }).sort({ createdAt: -1 }).limit(30),
   ]);
+
+  const complaints = complaintsRaw.map((c) => ({
+    ...c,
+    isEscalated: c.status === 'Submitted' && new Date(c.createdAt) <= sevenDaysAgo,
+  }));
 
   res.status(200).json({
     officer,
@@ -233,6 +250,7 @@ router.get('/block-overview', auth, authorize('block_admin', 'district_admin', '
       submitted,
       inProgress,
       resolved,
+      escalated: escalatedCount,
       panchayatCount: panchayats.length,
       officerCount: officers.length,
     },
@@ -288,12 +306,12 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
   }
 
   const officerQuery = {
-    role: { $in: ['panchayat_admin', 'sachiv', 'ward_member'] },
+    role: { $in: ['block_admin', 'panchayat_admin', 'sachiv', 'ward_member', 'lekhpal'] },
     ...(officer.role === 'district_admin' ? { district: exactRx(officer.district) } : {}),
   };
 
   const noticeQuery = {
-    isActive: true,
+    ...activeNoticeFilter(),
     ...(officer.role === 'district_admin' ? { district: exactRx(officer.district) } : {}),
   };
 
@@ -374,8 +392,8 @@ router.get('/my-panchayat', auth, authorize('ward_member', 'sachiv', 'panchayat_
   const { status, q, ward } = req.query;
   const baseScope = {};
 
-  // Strict Panchayat / Ward Isolation
-  if (['panchayat_admin', 'sachiv', 'ward_member'].includes(officer.role)) {
+  // Strict Panchayat / Ward / Lekhpal Isolation
+  if (['panchayat_admin', 'sachiv', 'ward_member', 'lekhpal'].includes(officer.role)) {
     if (!officer.village && !officer.district) {
       return res.status(200).json({
         officer,
@@ -405,8 +423,8 @@ router.get('/my-panchayat', auth, authorize('ward_member', 'sachiv', 'panchayat_
   }
 
   const memberScope = {
-    role: { $in: ['panchayat_admin', 'sachiv', 'ward_member'] },
-    ...(officer.village && ['panchayat_admin', 'sachiv', 'ward_member'].includes(officer.role)
+    role: { $in: ['panchayat_admin', 'sachiv', 'ward_member', 'lekhpal'] },
+    ...(officer.village && ['panchayat_admin', 'sachiv', 'ward_member', 'lekhpal'].includes(officer.role)
       ? { village: exactRx(officer.village) }
       : officer.district && officer.role === 'district_admin'
       ? { district: exactRx(officer.district) }
@@ -414,8 +432,8 @@ router.get('/my-panchayat', auth, authorize('ward_member', 'sachiv', 'panchayat_
   };
 
   const noticeScope = {
-    isActive: true,
-    ...(officer.village && ['panchayat_admin', 'sachiv', 'ward_member'].includes(officer.role)
+    ...activeNoticeFilter(),
+    ...(officer.village && ['panchayat_admin', 'sachiv', 'ward_member', 'lekhpal'].includes(officer.role)
       ? { village: exactRx(officer.village) }
       : officer.district && officer.role === 'district_admin'
       ? { district: exactRx(officer.district) }
@@ -707,12 +725,34 @@ router.post('/assign-member', auth, authorize('panchayat_admin', 'district_admin
   });
 }));
 
+router.put('/revoke-member/:id', auth, authorize('panchayat_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const actor = await User.findById(req.userData.userId).select('role state district village').lean();
+  const targetUser = await User.findById(req.params.id);
+  if (!targetUser) return res.status(404).json({ message: 'Officer not found' });
+  if (String(targetUser._id) === String(req.userData.userId)) {
+    return res.status(400).json({ message: 'You cannot revoke your own role' });
+  }
+  if (actor.role === 'panchayat_admin' && (!actor.village || targetUser.village?.toLowerCase() !== actor.village.trim().toLowerCase())) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+  if (actor.role === 'district_admin' && (!actor.district || targetUser.district?.toLowerCase() !== actor.district.trim().toLowerCase())) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+  if (actor.role === 'state_admin' && (!actor.state || targetUser.state?.toLowerCase() !== actor.state.trim().toLowerCase())) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+  targetUser.role = 'user';
+  targetUser.wardNumber = '';
+  await targetUser.save();
+  res.status(200).json({ message: `${targetUser.name || targetUser.email} unassigned to citizen role` });
+}));
+
 // ==========================================
 // 8. PANCHAYAT / DISTRICT SCOPED NOTICES
 // ==========================================
 
 router.get('/notices', asyncHandler(async (req, res) => {
-  const { village, district, state } = req.query;
+  const { village, block, district, state } = req.query;
   const now = new Date();
 
   const locationMatchers = [
@@ -720,6 +760,7 @@ router.get('/notices', asyncHandler(async (req, res) => {
     { village: { $exists: false }, district: { $exists: false } },
   ];
   if (village) locationMatchers.push({ village: exactRx(village) });
+  if (block) locationMatchers.push({ block: exactRx(block), village: { $in: ['', null] } });
   if (district) locationMatchers.push({ district: exactRx(district), village: { $in: ['', null] } });
   if (state) locationMatchers.push({ state: exactRx(state), district: { $in: ['', null] }, village: { $in: ['', null] } });
 
@@ -765,6 +806,12 @@ router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admi
     targetDistrict = officer.district || '';
     targetBlock = officer.block || '';
     targetVillage = officer.village;
+  } else if (officer.role === 'block_admin') {
+    if (!officer.block || !officer.district) return res.status(400).json({ message: 'Your account is not assigned to a Block yet.' });
+    targetState = officer.state || '';
+    targetDistrict = officer.district;
+    targetBlock = officer.block;
+    targetVillage = targetVillage || '';
   } else if (officer.role === 'district_admin') {
     if (!officer.district) return res.status(400).json({ message: 'Your account is not assigned to a District yet.' });
     targetState = officer.state || '';
@@ -799,6 +846,10 @@ router.delete('/notices/:id', auth, authorize('panchayat_admin', 'sachiv', 'bloc
   if (['panchayat_admin', 'sachiv'].includes(officer.role)) {
     const sameVillage = officer?.village && notice.village?.toLowerCase() === officer.village.trim().toLowerCase();
     if (!sameVillage) return res.status(403).json({ message: 'Access denied' });
+  } else if (officer.role === 'block_admin') {
+    const sameBlock = officer?.block && notice.block?.toLowerCase() === officer.block.trim().toLowerCase();
+    const sameCreator = String(notice.createdBy) === String(req.userData.userId);
+    if (!sameBlock && !sameCreator) return res.status(403).json({ message: 'Access denied' });
   } else if (officer.role === 'district_admin') {
     const sameDistrict = officer?.district && notice.district?.toLowerCase() === officer.district.trim().toLowerCase();
     if (!sameDistrict) return res.status(403).json({ message: 'Access denied' });
@@ -850,17 +901,19 @@ router.get('/works', asyncHandler(async (req, res) => {
 }));
 
 router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { title, category, description, budget, progress, status, village, district, state, wardNumber, startDate, expectedEndDate, photos, imageUrl } = req.body;
+  const { title, category, description, budget, progress, status, village, block, district, state, wardNumber, startDate, expectedEndDate, photos, imageUrl } = req.body;
   if (!title) return res.status(400).json({ message: 'Work title is required' });
 
-  const officer = await User.findById(req.userData.userId).select('role state district village').lean();
+  const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
   let targetState = (state || officer.state || '').trim();
   let targetDistrict = (district || officer.district || '').trim();
+  let targetBlock = (block || officer.block || '').trim();
   let targetVillage = (village || officer.village || '').trim();
 
   if (['panchayat_admin', 'sachiv'].includes(officer.role)) {
     if (!officer.village) return res.status(400).json({ message: 'Your Gram Panchayat is not assigned yet' });
     targetVillage = officer.village;
+    targetBlock = officer.block || '';
     targetDistrict = officer.district || '';
     targetState = officer.state || '';
   }
@@ -887,6 +940,7 @@ router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_adm
     status: ['Planned', 'Ongoing', 'Completed'].includes(normalizedStatus) ? normalizedStatus : 'Ongoing',
     state: targetState,
     district: targetDistrict,
+    block: targetBlock,
     village: targetVillage,
     wardNumber: (wardNumber || '').trim(),
     startDate: startDate ? new Date(startDate) : undefined,
@@ -1380,7 +1434,7 @@ router.get('/inspections', auth, authorize('block_admin', 'district_admin', 'sta
 }));
 
 router.post('/inspections', auth, authorize('block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { village, inspectionType, visitDate, findings, actionRequired, rating } = req.body;
+  const { village, inspectionType, visitDate, findings, actionRequired, rating, photo } = req.body;
   if (!village || !findings) return res.status(400).json({ message: 'Gram Panchayat and findings are required' });
   const officer = await User.findById(req.userData.userId).select('name state district block').lean();
 
@@ -1391,6 +1445,7 @@ router.post('/inspections', auth, authorize('block_admin', 'district_admin', 'ad
     findings: findings.trim(),
     actionRequired: (actionRequired || '').trim(),
     rating: ['Satisfactory', 'Needs Improvement', 'Critical'].includes(rating) ? rating : 'Satisfactory',
+    photo: (photo || '').trim(),
     state: officer?.state || '',
     district: officer?.district || '',
     block: officer?.block || '',
@@ -1398,6 +1453,52 @@ router.post('/inspections', auth, authorize('block_admin', 'district_admin', 'ad
     inspectedByName: officer?.name || 'Block Officer',
   });
   res.status(201).json({ data: doc, message: 'Field inspection visit logged' });
+}));
+
+// ==========================================
+// 8. PANCHAYAT PUBLIC ASSETS REGISTER
+// ==========================================
+
+router.get('/assets', asyncHandler(async (req, res) => {
+  const { village, district } = req.query;
+  const query = {};
+  if (village) query.village = exactRx(village);
+  if (district) query.district = exactRx(district);
+  const assets = await PanchayatAsset.find(query).sort({ createdAt: -1 }).limit(150).lean();
+  res.status(200).json({ data: assets });
+}));
+
+router.post('/assets', auth, authorize('panchayat_admin', 'sachiv', 'ward_member', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { name, assetType, wardNumber, location, condition, remarks, village } = req.body;
+  if (!name) return res.status(400).json({ message: 'Asset name is required' });
+  const officer = await User.findById(req.userData.userId).select('state district block village').lean();
+  const targetVillage = officer?.village || village;
+  if (!targetVillage) return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+
+  const doc = await PanchayatAsset.create({
+    name: name.trim(),
+    assetType: assetType || 'Handpump / Water',
+    wardNumber: (wardNumber || '').trim(),
+    location: (location || '').trim(),
+    condition: ['Working', 'Needs Repair', 'Non-Functional'].includes(condition) ? condition : 'Working',
+    remarks: (remarks || '').trim(),
+    state: officer?.state || '',
+    district: officer?.district || '',
+    block: officer?.block || '',
+    village: targetVillage.trim(),
+    updatedBy: req.userData.userId,
+  });
+  res.status(201).json({ data: doc, message: 'Public asset registered' });
+}));
+
+router.put('/assets/:id', auth, authorize('panchayat_admin', 'sachiv', 'ward_member', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { condition, remarks } = req.body;
+  const update = { updatedBy: req.userData.userId };
+  if (['Working', 'Needs Repair', 'Non-Functional'].includes(condition)) update.condition = condition;
+  if (remarks !== undefined) update.remarks = String(remarks).trim();
+  const doc = await PanchayatAsset.findByIdAndUpdate(req.params.id, { $set: update }, { new: true });
+  if (!doc) return res.status(404).json({ message: 'Asset not found' });
+  res.status(200).json({ data: doc, message: 'Asset condition updated' });
 }));
 
 module.exports = router;

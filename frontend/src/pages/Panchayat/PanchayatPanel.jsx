@@ -118,6 +118,15 @@ const PanchayatPanel = ({ standalone = false }) => {
 
   const [fundEntries, setFundEntries] = useState([]);
   const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [assets, setAssets] = useState([]);
+  const [assetForm, setAssetForm] = useState({
+    name: '',
+    assetType: 'Handpump / Water',
+    wardNumber: 'Ward 1',
+    location: '',
+    condition: 'Working',
+  });
+  const [savingAsset, setSavingAsset] = useState(false);
   const [fundType, setFundType] = useState('grant_received');
   const [fundTitle, setFundTitle] = useState('');
   const [fundSource, setFundSource] = useState('15th Finance Commission');
@@ -158,13 +167,14 @@ const PanchayatPanel = ({ standalone = false }) => {
       if (off?.district) metaParams.set('district', off.district);
       if (off?.village) metaParams.set('village', off.village);
 
-      const [wRes, vRes, mRes, sabhaRes, fundsRes, cscRes] = await Promise.all([
+      const [wRes, vRes, mRes, sabhaRes, fundsRes, cscRes, assetRes] = await Promise.all([
         api.get(`/complaints/works?${wParams.toString()}`).catch(() => ({ data: { data: [] } })),
         api.get('/complaints/villagers').catch(() => ({ data: { data: [] } })),
         api.get(`/complaints/meta?${metaParams.toString()}`).catch(() => ({ data: {} })),
         api.get(`/complaints/gram-sabha?${wParams.toString()}`).catch(() => ({ data: { data: [] } })),
         api.get(`/complaints/funds?${wParams.toString()}`).catch(() => ({ data: { data: [], summary: { totalGrants: 0, totalSpent: 0, balance: 0 } } })),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+        api.get(`/complaints/assets?${wParams.toString()}`).catch(() => ({ data: { data: [] } })),
       ]);
 
       setWorks(wRes.data?.data || []);
@@ -173,6 +183,7 @@ const PanchayatPanel = ({ standalone = false }) => {
       setFundEntries(fundsRes.data?.data || []);
       setFundSummary(fundsRes.data?.summary || { totalGrants: 0, totalSpent: 0, balance: 0 });
       setCertApps(cscRes.data?.data || []);
+      setAssets(assetRes.data?.data || []);
       if (Array.isArray(mRes.data?.wards) && mRes.data.wards.length > 0) {
         setWardsList(mRes.data.wards);
       }
@@ -477,6 +488,7 @@ const PanchayatPanel = ({ standalone = false }) => {
     { id: 'gram-sabha', label: isHi ? 'ग्राम सभा' : 'Gram Sabha', count: meetings.length, icon: Calendar },
     { id: 'funds', label: isHi ? 'निधि / खाता बही' : 'Fund Ledger', count: fundEntries.length, icon: Wallet },
     { id: 'certificates', label: isHi ? 'प्रमाण-पत्र / CSC' : 'Certificates', count: certApps.length, icon: FileCheck2 },
+    { id: 'assets', label: isHi ? 'संपत्ति रजिस्टर' : 'Public Assets', count: assets.length, icon: Building2 },
     { id: 'team', label: isHi ? 'पंचायत टीम व वार्ड' : 'Team & Wards', count: members.length, icon: Users },
     { id: 'villagers', label: isHi ? 'ग्रामवासी सूची' : 'Villagers', count: villagers.length, icon: ShieldCheck },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -1692,6 +1704,98 @@ const PanchayatPanel = ({ standalone = false }) => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {/* TAB 6E: PUBLIC ASSET REGISTER */}
+          {activeTab === 'assets' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!assetForm.name.trim()) return toast.error(isHi ? 'संपत्ति का नाम लिखें' : 'Asset name is required');
+                  try {
+                    setSavingAsset(true);
+                    await api.post('/complaints/assets', { ...assetForm, village: officer?.village || '' });
+                    toast.success(isHi ? 'संपत्ति दर्ज की गई' : 'Public asset registered');
+                    setAssetForm({ name: '', assetType: 'Handpump / Water', wardNumber: 'Ward 1', location: '', condition: 'Working' });
+                    loadAll();
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || 'Failed to add asset');
+                  } finally {
+                    setSavingAsset(false);
+                  }
+                }}
+                className="lg:col-span-5 bg-card rounded-xl border border-border p-3 shadow-xs space-y-2 h-fit"
+              >
+                <h3 className="text-xs font-extrabold uppercase text-foreground">
+                  {isHi ? '+ पंचायत संपत्ति / हैंडपंप / लाइट जोड़ें' : '+ Register Panchayat Asset'}
+                </h3>
+                <input type="text" required value={assetForm.name} onChange={(e) => setAssetForm((p) => ({ ...p, name: e.target.value }))} placeholder={isHi ? 'जैसे: मुख्य चौराहा हैंडपंप #4' : 'e.g. Main Chauraha Handpump #4'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                <div className="grid grid-cols-2 gap-2">
+                  <select value={assetForm.assetType} onChange={(e) => setAssetForm((p) => ({ ...p, assetType: e.target.value }))} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background">
+                    <option value="Handpump / Water">Handpump / Water</option>
+                    <option value="Solar / Streetlight">Solar / Streetlight</option>
+                    <option value="School / Anganwadi">School / Anganwadi</option>
+                    <option value="Panchayat Bhawan">Panchayat Bhawan</option>
+                    <option value="Drainage / Culvert">Drainage / Culvert</option>
+                    <option value="Health Sub-Center">Health Sub-Center</option>
+                  </select>
+                  <input type="text" value={assetForm.wardNumber} onChange={(e) => setAssetForm((p) => ({ ...p, wardNumber: e.target.value }))} placeholder="Ward 1" className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="text" value={assetForm.location} onChange={(e) => setAssetForm((p) => ({ ...p, location: e.target.value }))} placeholder={isHi ? 'स्थान / मोहल्ला' : 'Location / Landmark'} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                  <select value={assetForm.condition} onChange={(e) => setAssetForm((p) => ({ ...p, condition: e.target.value }))} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background">
+                    <option value="Working">Working</option>
+                    <option value="Needs Repair">Needs Repair</option>
+                    <option value="Non-Functional">Non-Functional</option>
+                  </select>
+                </div>
+                <button type="submit" disabled={savingAsset} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                  {savingAsset ? (isHi ? 'सहेज रहे हैं...' : 'Saving...') : (isHi ? 'संपत्ति दर्ज करें' : 'Save Asset')}
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3 shadow-xs space-y-2">
+                <h3 className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+                  {isHi ? `पंचायत संपत्ति रजिस्टर (${assets.length})` : `Public Assets Inventory (${assets.length})`}
+                </h3>
+                {assets.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई संपत्ति दर्ज नहीं है।' : 'No public assets registered yet.'}</div>
+                ) : (
+                  <div className="space-y-2">
+                    {assets.map((a) => (
+                      <div key={a._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-xs font-bold text-foreground">{a.name}</div>
+                          <div className="text-[11px] text-muted-foreground">{[a.assetType, a.wardNumber, a.location].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <select
+                          value={a.condition}
+                          onChange={async (e) => {
+                            try {
+                              await api.put(`/complaints/assets/${a._id}`, { condition: e.target.value });
+                              toast.success(isHi ? 'स्थिति अपडेट हुई' : 'Asset condition updated');
+                              loadAll();
+                            } catch {
+                              toast.error('Failed to update');
+                            }
+                          }}
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-bold ${
+                            a.condition === 'Working' ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30' :
+                            a.condition === 'Needs Repair' ? 'bg-amber-500/10 text-amber-700 border-amber-500/30' :
+                            'bg-rose-500/10 text-rose-700 border-rose-500/30'
+                          }`}
+                        >
+                          <option value="Working">Working</option>
+                          <option value="Needs Repair">Needs Repair</option>
+                          <option value="Non-Functional">Non-Functional</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

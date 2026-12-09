@@ -17,9 +17,11 @@ const STATUS_BADGE = {
 };
 
 const ROLE_LABEL = {
+  block_admin: { label: 'Block Officer (BDO)', labelHi: 'ब्लॉक अधिकारी (BDO)', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   panchayat_admin: { label: 'Gram Pradhan', labelHi: 'ग्राम प्रधान', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   sachiv: { label: 'Gram Sachiv', labelHi: 'ग्राम सचिव', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   ward_member: { label: 'Ward Member', labelHi: 'वार्ड सदस्य', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
+  lekhpal: { label: 'Lekhpal', labelHi: 'लेखपाल', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
 };
 
 const DistrictPanel = ({ standalone = false }) => {
@@ -559,7 +561,24 @@ const DistrictPanel = ({ standalone = false }) => {
                         <p className="font-semibold text-slate-900 dark:text-white">{o.name || o.email}</p>
                         <p className="text-[11px] text-slate-500">{o.email} • {o.village || (isHi ? 'असाइन नहीं' : 'Unassigned')}{o.wardNumber ? ` (${o.wardNumber})` : ''}</p>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${meta.cls}`}>{isHi ? meta.labelHi : meta.label}</span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${meta.cls}`}>{isHi ? meta.labelHi : meta.label}</span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await api.put(`/complaints/revoke-member/${o._id}`);
+                              toast.success(isHi ? 'अधिकारी भूमिका हटाई गई' : 'Officer role unassigned');
+                              loadData();
+                            } catch (err) {
+                              toast.error(err.response?.data?.message || 'Failed to revoke');
+                            }
+                          }}
+                          className="px-2 py-0.5 rounded-md text-[10px] font-semibold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          {isHi ? 'हटाएं' : 'Revoke'}
+                        </button>
+                      </div>
                     </div>
                   );
                 })

@@ -50,7 +50,9 @@ const BlockPanel = ({ standalone = true }) => {
     rating: 'Satisfactory',
     findings: '',
     actionRequired: '',
+    photo: '',
   });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingInspection, setSavingInspection] = useState(false);
   const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [notices, setNotices] = useState([]);
@@ -257,20 +259,38 @@ const BlockPanel = ({ standalone = true }) => {
                   <th className="py-2 px-3 text-center">{isHi ? 'लंबित' : 'Pending'}</th>
                   <th className="py-2 px-3 text-center">{isHi ? 'प्रगति' : 'In Progress'}</th>
                   <th className="py-2 px-3 text-center">{isHi ? 'हल' : 'Resolved'}</th>
+                  <th className="py-2 px-3 text-center">{isHi ? 'निस्तारण दर' : 'Rate %'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {panchayats.length === 0 ? (
-                  <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">{isHi ? 'कोई डेटा नहीं।' : 'No Panchayat activity yet.'}</td></tr>
-                ) : panchayats.map((p) => (
-                  <tr key={p._id || 'x'} className="hover:bg-secondary/30">
-                    <td className="py-2 px-3 font-bold text-foreground">{p._id || (isHi ? 'अनाम' : 'Unnamed')}</td>
-                    <td className="py-2 px-3 text-center font-bold">{p.total}</td>
-                    <td className="py-2 px-3 text-center text-amber-600 font-bold">{p.submitted}</td>
-                    <td className="py-2 px-3 text-center text-sky-600 font-bold">{p.inProgress}</td>
-                    <td className="py-2 px-3 text-center text-emerald-600 font-bold">{p.resolved}</td>
-                  </tr>
-                ))}
+                  <tr><td colSpan={6} className="py-6 text-center text-muted-foreground">{isHi ? 'कोई डेटा नहीं।' : 'No Panchayat activity yet.'}</td></tr>
+                ) : [...panchayats]
+                  .sort((a, b) => {
+                    const ra = a.total > 0 ? a.resolved / a.total : 0;
+                    const rb = b.total > 0 ? b.resolved / b.total : 0;
+                    return rb - ra;
+                  })
+                  .map((p, idx) => {
+                    const rate = p.total > 0 ? Math.round((p.resolved / p.total) * 100) : 0;
+                    return (
+                      <tr key={p._id || 'x'} className="hover:bg-secondary/30">
+                        <td className="py-2 px-3 font-bold text-foreground">
+                          <span className="text-[10px] text-muted-foreground mr-1.5">#{idx + 1}</span>
+                          {p._id || (isHi ? 'अनाम' : 'Unnamed')}
+                        </td>
+                        <td className="py-2 px-3 text-center font-bold">{p.total}</td>
+                        <td className="py-2 px-3 text-center text-amber-600 font-bold">{p.submitted}</td>
+                        <td className="py-2 px-3 text-center text-sky-600 font-bold">{p.inProgress}</td>
+                        <td className="py-2 px-3 text-center text-emerald-600 font-bold">{p.resolved}</td>
+                        <td className="py-2 px-3 text-center">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${rate >= 70 ? 'bg-emerald-500/15 text-emerald-700' : rate >= 40 ? 'bg-amber-500/15 text-amber-700' : 'bg-rose-500/15 text-rose-700'}`}>
+                            {rate}%
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
           </div>
@@ -476,7 +496,7 @@ const BlockPanel = ({ standalone = true }) => {
                   setSavingInspection(true);
                   await api.post('/complaints/inspections', inspectionForm);
                   toast.success(isHi ? 'निरीक्षण रिपोर्ट दर्ज हुई' : 'Inspection visit logged');
-                  setInspectionForm({ village: '', inspectionType: 'Vikas Karya', visitDate: new Date().toISOString().split('T')[0], rating: 'Satisfactory', findings: '', actionRequired: '' });
+                  setInspectionForm({ village: '', inspectionType: 'Vikas Karya', visitDate: new Date().toISOString().split('T')[0], rating: 'Satisfactory', findings: '', actionRequired: '', photo: '' });
                   setInspectionOpen(false);
                   loadBlock();
                 } catch (err) {
@@ -543,13 +563,38 @@ const BlockPanel = ({ standalone = true }) => {
                 placeholder={isHi ? 'प्रस्तावित कार्यवाही / निर्देश (वैकल्पिक)' : 'Action required / follow-up (optional)'}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
               />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setInspectionOpen(false)} className="px-3 py-1 rounded-lg border border-border text-xs font-semibold cursor-pointer">
-                  {isHi ? 'रद्द करें' : 'Cancel'}
-                </button>
-                <button type="submit" disabled={savingInspection} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
-                  {savingInspection ? (isHi ? 'सहेज रहे हैं...' : 'Saving...') : (isHi ? 'लॉग सहेजें' : 'Save Inspection')}
-                </button>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="px-2.5 py-1 rounded-lg border border-dashed border-border bg-background text-[11px] font-semibold cursor-pointer">
+                  📷 {uploadingPhoto ? (isHi ? 'फोटो अपलोड हो रही...' : 'Uploading photo...') : (inspectionForm.photo ? (isHi ? '✓ फोटो संलग्न' : '✓ Photo Attached') : (isHi ? 'निरीक्षण फोटो अपलोड करें' : 'Attach Site Photo'))}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        setUploadingPhoto(true);
+                        const fd = new FormData();
+                        fd.append('images', file);
+                        const up = await api.post('/upload', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                        setInspectionForm((p) => ({ ...p, photo: up.data?.urls?.[0] || '' }));
+                      } catch {
+                        toast.error('Photo upload failed');
+                      } finally {
+                        setUploadingPhoto(false);
+                      }
+                    }}
+                  />
+                </label>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setInspectionOpen(false)} className="px-3 py-1 rounded-lg border border-border text-xs font-semibold cursor-pointer">
+                    {isHi ? 'रद्द करें' : 'Cancel'}
+                  </button>
+                  <button type="submit" disabled={savingInspection || uploadingPhoto} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
+                    {savingInspection ? (isHi ? 'सहेज रहे हैं...' : 'Saving...') : (isHi ? 'लॉग सहेजें' : 'Save Inspection')}
+                  </button>
+                </div>
               </div>
             </form>
           )}
@@ -574,6 +619,11 @@ const BlockPanel = ({ standalone = true }) => {
                     <span className="text-[10px] text-muted-foreground">{new Date(ins.visitDate).toLocaleDateString('en-IN')}</span>
                   </div>
                   <p className="text-xs text-foreground">{ins.findings}</p>
+                  {ins.photo && (
+                    <a href={ins.photo} target="_blank" rel="noreferrer" className="inline-block">
+                      <img src={ins.photo} alt="Inspection" className="w-24 h-16 object-cover rounded-lg border border-border" />
+                    </a>
+                  )}
                   {ins.actionRequired && (
                     <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
                       {isHi ? 'निर्देश:' : 'Action:'} {ins.actionRequired}

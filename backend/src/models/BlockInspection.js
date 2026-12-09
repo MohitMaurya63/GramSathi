@@ -15,6 +15,7 @@ const blockInspectionSchema = new mongoose.Schema({
     enum: ['Satisfactory', 'Needs Improvement', 'Critical'],
     default: 'Satisfactory',
   },
+  photo: { type: String, trim: true, default: '' },
   state: { type: String, trim: true, default: '' },
   district: { type: String, trim: true, default: '', index: true },
   block: { type: String, trim: true, default: '', index: true },

@@ -288,11 +288,12 @@ const StatePanel = ({ standalone = true }) => {
                   <th className="py-2 px-3 text-center">{isHi ? 'लंबित' : 'Pending'}</th>
                   <th className="py-2 px-3 text-center">{isHi ? 'प्रगति' : 'In Progress'}</th>
                   <th className="py-2 px-3 text-center">{isHi ? 'हल' : 'Resolved'}</th>
+                  <th className="py-2 px-3 text-center">{isHi ? 'संतुष्टि ★' : 'Rating ★'}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {districts.length === 0 ? (
-                  <tr><td colSpan={5} className="py-6 text-center text-muted-foreground">{isHi ? 'कोई डेटा नहीं मिला।' : 'No district activity yet.'}</td></tr>
+                  <tr><td colSpan={6} className="py-6 text-center text-muted-foreground">{isHi ? 'कोई डेटा नहीं मिला।' : 'No district activity yet.'}</td></tr>
                 ) : districts.map((d) => (
                   <tr key={d._id || 'unknown'} className="hover:bg-secondary/30">
                     <td className="py-2 px-3 font-bold text-foreground flex items-center gap-1"><MapPin className="w-3 h-3 text-emerald-600" /> {d._id || (isHi ? 'असाइन नहीं' : 'Unassigned')}</td>
@@ -300,6 +301,9 @@ const StatePanel = ({ standalone = true }) => {
                     <td className="py-2 px-3 text-center text-amber-600 font-bold">{d.submitted}</td>
                     <td className="py-2 px-3 text-center text-sky-600 font-bold">{d.inProgress}</td>
                     <td className="py-2 px-3 text-center text-emerald-600 font-bold">{d.resolved}</td>
+                    <td className="py-2 px-3 text-center font-bold text-amber-600">
+                      {d.ratedCount > 0 ? `★ ${Number(d.avgRating).toFixed(1)} (${d.ratedCount})` : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
