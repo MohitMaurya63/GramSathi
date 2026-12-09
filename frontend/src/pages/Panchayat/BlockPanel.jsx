@@ -68,6 +68,8 @@ const BlockPanel = ({ standalone = true }) => {
   };
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeType, setNoticeType] = useState('notice');
+  const [noticeVillage, setNoticeVillage] = useState('');
   const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
   const [remarks, setRemarks] = useState({});
@@ -146,13 +148,17 @@ const BlockPanel = ({ standalone = true }) => {
       await api.post('/complaints/notices', {
         title: noticeTitle.trim(),
         content: noticeContent.trim(),
+        type: noticeType,
+        village: noticeVillage.trim(),
         district: officer?.district || '',
         state: officer?.state || '',
         expiryDate: noticeExpiry,
       });
-      toast.success(isHi ? 'ब्लॉक सूचना प्रकाशित हुई!' : 'Block notice published!');
+      toast.success(noticeType === 'show_cause' ? (isHi ? 'कारण बताओ नोटिस जारी हुआ!' : 'Show-Cause Notice issued!') : (isHi ? 'ब्लॉक सूचना प्रकाशित हुई!' : 'Block notice published!'));
       setNoticeTitle('');
       setNoticeContent('');
+      setNoticeType('notice');
+      setNoticeVillage('');
       setNoticeExpiry(defaultExpiry());
       loadBlock();
     } catch (err) {
@@ -339,6 +345,16 @@ const BlockPanel = ({ standalone = true }) => {
                       {c.ticketId} · {c.village} · {c.category}
                       {c.isOverdue && (
                         <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[9px] font-extrabold uppercase">7d+</span>
+                      )}
+                      {c.escalationLevel > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 text-[9px] font-extrabold uppercase">
+                          {c.escalationLevel >= 2 ? 'SLA: District' : 'SLA: Block'}
+                        </span>
+                      )}
+                      {c.reopenCount > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-700 text-[9px] font-extrabold uppercase">
+                          Reopened ×{c.reopenCount}
+                        </span>
                       )}
                     </div>
                     <div className="text-[11px] text-muted-foreground mt-0.5">{c.description}</div>
@@ -666,7 +682,14 @@ const BlockPanel = ({ standalone = true }) => {
       {activeTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
           <form onSubmit={handlePublishNotice} className="lg:col-span-5 bg-card rounded-xl border border-border p-3 space-y-2">
-            <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'ब्लॉक सूचना जारी करें' : 'Publish Block Notice'}</h3>
+            <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'ब्लॉक सूचना / कारण बताओ नोटिस' : 'Publish Block Notice / Show-Cause'}</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={noticeType} onChange={(e) => setNoticeType(e.target.value)} className="px-2 py-1.5 text-xs rounded-lg border border-border bg-background font-semibold">
+                <option value="notice">{isHi ? 'ब्लॉक सूचना' : 'Block Notice'}</option>
+                <option value="show_cause">{isHi ? 'कारण बताओ चेतावनी' : 'Show-Cause Warning'}</option>
+              </select>
+              <input type="text" list="block-panchayat-list" value={noticeVillage} onChange={(e) => setNoticeVillage(e.target.value)} placeholder={isHi ? 'पंचायत (वैकल्पिक)' : 'Panchayat (optional)'} className="px-2 py-1.5 text-xs rounded-lg border border-border bg-background" />
+            </div>
             <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'विवरण लिखें...' : 'Official block notice...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             <div>

@@ -70,6 +70,8 @@ const PanchayatHub = () => {
   const [officials, setOfficials] = useState([]);
   const [meetings, setMeetings] = useState([]);
   const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [fundEntries, setFundEntries] = useState([]);
+  const [fundFY, setFundFY] = useState('all');
   const [certApps, setCertApps] = useState([]);
   const [certType, setCertType] = useState('Pariwar Register Nakal');
   const [certDetails, setCertDetails] = useState('');
@@ -220,6 +222,7 @@ const PanchayatHub = () => {
         setOfficials(dirList);
         setMeetings(Array.isArray(sabhaRes) ? sabhaRes : []);
         if (fundsRes.data?.summary) setFundSummary(fundsRes.data.summary);
+        if (Array.isArray(fundsRes.data?.data)) setFundEntries(fundsRes.data.data);
         const targetWorkId = searchParams.get('workId');
         if (targetWorkId) {
           const found = worksList.find((w) => String(w._id) === String(targetWorkId));
@@ -941,10 +944,17 @@ const PanchayatHub = () => {
       {/* TAB 3B: GRAM SABHA MEETINGS & FUND TRANSPARENCY */}
       {activeTab === 'gram-sabha' && (
         <div className="space-y-3">
-          <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs">
-            <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground border-b border-border/60 pb-2 mb-2.5">
-              {isHi ? 'ग्राम पंचायत निधि व खर्च पारदर्शिता (Fund Ledger)' : 'Gram Panchayat Fund & Expenditure Transparency'}
-            </h2>
+          <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wide text-foreground">
+                {isHi ? 'ग्राम पंचायत निधि व खर्च पारदर्शिता (Fund Ledger)' : 'Gram Panchayat Fund & Expenditure Transparency'}
+              </h2>
+              <select value={fundFY} onChange={(e) => setFundFY(e.target.value)} className="px-2 py-1 text-[11px] font-bold rounded-lg bg-background border border-border">
+                <option value="all">{isHi ? 'सभी वित्तीय वर्ष' : 'All FY'}</option>
+                <option value="2026-27">FY 2026-27</option>
+                <option value="2025-26">FY 2025-26</option>
+              </select>
+            </div>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                 <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल प्राप्त अनुदान' : 'Total Grants'}</div>
@@ -959,6 +969,28 @@ const PanchayatHub = () => {
                 <div className="text-sm font-black text-sky-700 dark:text-sky-400">₹{Number(fundSummary.balance || 0).toLocaleString('en-IN')}</div>
               </div>
             </div>
+            {fundEntries.filter((f) => fundFY === 'all' || f.financialYear === fundFY).length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {fundEntries.filter((f) => fundFY === 'all' || f.financialYear === fundFY).slice(0, 10).map((f) => (
+                  <div key={f._id} className="p-2 rounded-xl bg-secondary/20 border border-border flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-bold text-foreground">{f.title}</div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {[f.schemeSource, f.financialYear ? `FY ${f.financialYear}` : '', new Date(f.entryDate).toLocaleDateString('en-IN')].filter(Boolean).join(' · ')}
+                        {f.voucherUrl && (
+                          <a href={f.voucherUrl} target="_blank" rel="noreferrer" className="ml-2 text-indigo-600 font-bold hover:underline">
+                            🧾 {isHi ? 'बिल देखें' : 'View Bill'}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <span className={`font-black shrink-0 ${f.entryType === 'grant_received' ? 'text-emerald-600' : 'text-amber-600'}`}>
+                      {f.entryType === 'grant_received' ? '+' : '-'}₹{Number(f.amount || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="bg-card rounded-2xl border border-border p-3.5 shadow-xs space-y-2.5">

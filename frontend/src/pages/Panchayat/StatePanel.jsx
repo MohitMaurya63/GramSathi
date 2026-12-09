@@ -443,12 +443,36 @@ const StatePanel = ({ standalone = true }) => {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {cscApps.map((app) => (
-                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
-                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {[app.village, app.district].filter(Boolean).join(', ')}</div>
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                      <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {[app.village, app.district].filter(Boolean).join(', ')}</div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {['In Review', 'Approved', 'Rejected'].map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await api.put(`/complaints/csc-applications/${app._id}`, { status: st });
+                            toast.success(`Status updated to ${st}`);
+                            loadState();
+                          } catch {
+                            toast.error('Update failed');
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                          app.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
@@ -481,10 +505,28 @@ const StatePanel = ({ standalone = true }) => {
             {officers.length === 0 ? (
               <div className="col-span-full bg-card p-6 rounded-xl border border-border text-center text-xs text-muted-foreground">{isHi ? 'कोई अधिकारी नहीं।' : 'No officers assigned.'}</div>
             ) : officers.map((o) => (
-              <div key={o._id} className="bg-card p-2.5 rounded-xl border border-border">
-                <div className="text-xs font-bold text-foreground">{o.name || o.email}</div>
-                <div className="text-[10px] font-extrabold text-emerald-600 uppercase">{roleLabel(o.role)}</div>
-                <div className="text-[11px] text-muted-foreground">{[o.village, o.block, o.district].filter(Boolean).join(', ')}</div>
+              <div key={o._id} className="bg-card p-2.5 rounded-xl border border-border flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-bold text-foreground">{o.name || o.email}</div>
+                  <div className="text-[10px] font-extrabold text-emerald-600 uppercase">{roleLabel(o.role)}</div>
+                  <div className="text-[11px] text-muted-foreground">{[o.village, o.block, o.district].filter(Boolean).join(', ')}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmState({
+                    open: true,
+                    title: isHi ? 'अधिकारी हटाएं?' : 'Revoke Officer?',
+                    message: isHi ? `${o.name || o.email} की भूमिका हटाकर नागरिक कर दी जाएगी।` : `Unassign ${o.name || o.email} back to citizen role?`,
+                    onConfirm: async () => {
+                      await api.put(`/complaints/revoke-member/${o._id}`);
+                      toast.success(isHi ? 'अधिकारी हटाया गया' : 'Officer revoked');
+                      loadState();
+                    },
+                  })}
+                  className="px-2 py-0.5 rounded text-[10px] font-bold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                >
+                  {isHi ? 'हटाएं' : 'Revoke'}
+                </button>
               </div>
             ))}
           </div>

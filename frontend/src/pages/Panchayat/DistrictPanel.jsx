@@ -58,6 +58,7 @@ const DistrictPanel = ({ standalone = false }) => {
   const [works, setWorks] = useState([]);
   const [blocks, setBlocks] = useState([]);
   const [cscApps, setCscApps] = useState([]);
+  const [inspections, setInspections] = useState([]);
   const [updatingWorkId, setUpdatingWorkId] = useState(null);
   const [newWorkTitle, setNewWorkTitle] = useState('');
   const [newWorkVillage, setNewWorkVillage] = useState('');
@@ -112,9 +113,13 @@ const DistrictPanel = ({ standalone = false }) => {
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
       ]);
       const distName = res.data?.officer?.district || '';
-      const fundRes = await api.get(`/complaints/funds${distName ? `?district=${encodeURIComponent(distName)}` : ''}`).catch(() => ({ data: { data: [], summary: {} } }));
+      const [fundRes, insRes] = await Promise.all([
+        api.get(`/complaints/funds${distName ? `?district=${encodeURIComponent(distName)}` : ''}`).catch(() => ({ data: { data: [], summary: {} } })),
+        api.get(`/complaints/inspections${distName ? `?district=${encodeURIComponent(distName)}` : ''}`).catch(() => ({ data: { data: [] } })),
+      ]);
       setFundEntries(fundRes.data?.data || []);
       setFundSummary(fundRes.data?.summary || { totalGrants: 0, totalSpent: 0, balance: 0 });
+      setInspections(insRes.data?.data || []);
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
@@ -235,6 +240,7 @@ const DistrictPanel = ({ standalone = false }) => {
     { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'schemes', label: isHi ? 'योजना / CSC' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
     { id: 'funds', label: isHi ? 'अनुदान आवंटन' : 'Grant Release', count: fundEntries.length, icon: IndianRupee },
+    { id: 'inspections', label: isHi ? 'BDO निरीक्षण' : 'Inspections', count: inspections.length, icon: CheckCircle2 },
     { id: 'officers', label: isHi ? 'अधिकारी टीम' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ज़िला सूचनाएं' : 'Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -465,6 +471,16 @@ const DistrictPanel = ({ standalone = false }) => {
                         <span className="text-xs font-bold text-slate-900 dark:text-white">{c.category}</span>
                         {c.wardNumber && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-50 text-violet-700">{c.wardNumber}</span>}
                         {c.isEscalated && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">{isHi ? 'एस्केलेटेड (>7 दिन)' : 'Escalated (>7d)'}</span>}
+                        {c.escalationLevel > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                            {c.escalationLevel >= 2 ? 'SLA: District' : 'SLA: Block'}
+                          </span>
+                        )}
+                        {c.reopenCount > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
+                            Reopened ×{c.reopenCount}
+                          </span>
+                        )}
                         <span className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${STATUS_BADGE[c.status] || STATUS_BADGE.Submitted}`}>{statusLabel(c.status)}</span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
@@ -536,6 +552,7 @@ const DistrictPanel = ({ standalone = false }) => {
               <div>
                 <label className="block text-[10px] font-semibold text-slate-500 uppercase mb-1">{isHi ? 'भूमिका (रोल)' : 'Role'}</label>
                 <select value={assignRole} onChange={(e) => setAssignRole(e.target.value)} className="w-full px-2 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                  <option value="block_admin">{isHi ? 'ब्लॉक अधिकारी (BDO)' : 'Block Officer (BDO)'}</option>
                   <option value="panchayat_admin">{isHi ? 'ग्राम प्रधान' : 'Gram Pradhan'}</option>
                   <option value="sachiv">{isHi ? 'ग्राम सचिव' : 'Gram Sachiv'}</option>
                   <option value="ward_member">{isHi ? 'वार्ड सदस्य' : 'Ward Member'}</option>
@@ -780,6 +797,41 @@ const DistrictPanel = ({ standalone = false }) => {
                 onPageChange={(next) => setPage(next)}
                 isHi={isHi}
               />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: BDO FIELD INSPECTIONS */}
+      {activeTab === 'inspections' && (
+        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+            {isHi ? `ब्लॉक अधिकारियों की निरीक्षण रिपोर्ट (${inspections.length})` : `BDO Field Inspection Reports (${inspections.length})`}
+          </h2>
+          {inspections.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-400">{isHi ? 'अभी कोई निरीक्षण रिपोर्ट दर्ज नहीं है।' : 'No field inspection reports logged in this district yet.'}</div>
+          ) : (
+            <div className="space-y-2">
+              {inspections.map((ins) => (
+                <div key={ins._id} className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-bold text-slate-900 dark:text-white">{ins.village}</span>
+                      {ins.block && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800">{ins.block}</span>}
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">{ins.inspectionType}</span>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${ins.rating === 'Satisfactory' ? 'bg-emerald-50 text-emerald-700' : ins.rating === 'Critical' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>{ins.rating}</span>
+                    </div>
+                    <span className="text-[10px] text-slate-400">{new Date(ins.visitDate).toLocaleDateString('en-IN')} · {ins.inspectedByName || 'BDO'}</span>
+                  </div>
+                  <p className="text-slate-700 dark:text-slate-300">{ins.findings}</p>
+                  {ins.photo && (
+                    <a href={ins.photo} target="_blank" rel="noreferrer" className="inline-block">
+                      <img src={ins.photo} alt="Inspection" className="w-24 h-16 object-cover rounded-lg border border-slate-200" />
+                    </a>
+                  )}
+                  {ins.actionRequired && <p className="text-[11px] text-amber-700 font-semibold">Action: {ins.actionRequired}</p>}
+                </div>
+              ))}
             </div>
           )}
         </div>

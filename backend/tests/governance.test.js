@@ -143,8 +143,36 @@ test('PanchayatWork supports block field and complaintRoutes exposes governance 
     '/gram-sabha',
     '/funds',
     '/:id/feedback',
+    '/track',
+    '/verify-certificate/:id',
+    '/works/:id/social-audit',
   ]) {
     assert.ok(paths.includes(requiredPath), `Missing route: ${requiredPath}`);
   }
   assert.equal(mongoose.connection.readyState, 0);
+});
+
+test('SLA escalation cron, dynamic MSP routes, and booking availability/chat routes exist', () => {
+  const { runSlaEscalation, startEscalationCron } = require('../src/utils/escalationCron');
+  assert.equal(typeof runSlaEscalation, 'function');
+  assert.equal(typeof startEscalationCron, 'function');
+
+  const dashboardRoutes = require('../src/routes/dashboardRoutes');
+  const dashPaths = dashboardRoutes.stack.filter((l) => l.route).map((l) => l.route.path);
+  assert.ok(dashPaths.includes('/msp'));
+  assert.ok(dashPaths.includes('/admin/msp'));
+
+  const bookingRoutes = require('../src/routes/bookingRoutes');
+  const bookPaths = bookingRoutes.stack.filter((l) => l.route).map((l) => l.route.path);
+  assert.ok(bookPaths.includes('/availability/:serviceType/:providerId'));
+  assert.ok(bookPaths.includes('/:id/messages'));
+
+  const escalated = new PanchayatComplaint({
+    ticketId: 'GS-2026-8888',
+    category: 'Road',
+    village: 'Andupur',
+    description: 'SLA check',
+    escalationLevel: 2,
+  });
+  assert.equal(escalated.validateSync(), undefined);
 });
