@@ -270,6 +270,7 @@ const StatePanel = ({ standalone = true }) => {
           <RoleDashboardView
             title={isHi ? 'राज्य नोडल डैशबोर्ड' : 'State Nodal Dashboard'}
             subtitle={officer?.state || (isHi ? 'सभी राज्य (एडमिन व्यू)' : 'All States (Admin View)')}
+            completionPct={resRate}
             kpis={[
               { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', value: total, tone: 'text-foreground', onClick: () => setActiveTab('complaints') },
               { label: isHi ? 'लंबित शिकायतें' : 'Pending', value: stats.submitted || 0, tone: 'text-amber-600', hint: `${stats.inProgress || 0} ${isHi ? 'प्रगति पर' : 'in progress'}`, onClick: () => setActiveTab('complaints') },
@@ -294,6 +295,41 @@ const StatePanel = ({ standalone = true }) => {
               { label: isHi ? 'विश्लेषण' : 'Analytics', onClick: () => setActiveTab('analytics') },
               { label: isHi ? 'रिपोर्ट डाउनलोड' : 'Reports', onClick: () => setActiveTab('reports') },
             ]}
+            extraSections={(
+              <div className="bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    {isHi ? 'ज़िला-वार शिकायत निस्तारण तुलना' : 'District-Wise Performance Comparison'}
+                  </h4>
+                  <button type="button" onClick={() => setActiveTab('districts')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                    {isHi ? 'सभी ज़िले →' : 'All Districts →'}
+                  </button>
+                </div>
+                {districts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई ज़िला डेटा नहीं' : 'No district metrics yet'}</p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {districts.slice(0, 6).map((d) => {
+                      const dTotal = d.total || 0;
+                      const dResolved = d.resolved || 0;
+                      const dPct = dTotal > 0 ? Math.round((dResolved / dTotal) * 100) : 0;
+                      return (
+                        <div key={d._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span className="text-foreground truncate">{d._id || (isHi ? 'अनाम' : 'Unassigned')}</span>
+                            <span className="text-emerald-600">{dPct}%</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">{dResolved}/{dTotal} {isHi ? 'निस्तारित' : 'resolved'}</div>
+                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${dPct}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
           />
         );
       })()}

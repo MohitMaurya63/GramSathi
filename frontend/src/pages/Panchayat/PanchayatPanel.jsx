@@ -1417,6 +1417,7 @@ const PanchayatPanel = ({ standalone = false }) => {
             <RoleDashboardView
               title={isHi ? 'ग्राम पंचायत डैशबोर्ड' : 'Gram Panchayat Dashboard'}
               subtitle={`${officer?.village || (isHi ? 'ग्राम पंचायत' : 'Gram Panchayat')} — ${isHi ? 'दैनिक संचालन सारांश' : 'Daily operations overview'}`}
+              completionPct={resolutionRate}
               kpis={[
                 { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', value: stats.total || 0, tone: 'text-foreground', onClick: () => { setActiveTab('complaints'); setStatusFilter('all'); } },
                 { label: isHi ? 'लंबित शिकायतें' : 'Pending', value: stats.submitted || 0, tone: 'text-amber-600', hint: `${stats.inProgress || 0} ${isHi ? 'प्रगति पर' : 'in progress'}`, onClick: () => { setActiveTab('complaints'); setStatusFilter('Submitted'); } },
@@ -1441,6 +1442,84 @@ const PanchayatPanel = ({ standalone = false }) => {
                 { label: isHi ? 'विश्लेषण' : 'Analytics', onClick: () => setActiveTab('analytics') },
                 { label: isHi ? 'रिपोर्ट डाउनलोड' : 'Reports', onClick: () => setActiveTab('reports') },
               ]}
+              extraSections={(() => {
+                const wardCounts = complaints.reduce((acc, c) => {
+                  const w = c.wardNumber || (isHi ? 'वार्ड अज्ञात' : 'Unassigned Ward');
+                  if (!acc[w]) acc[w] = { total: 0, pending: 0 };
+                  acc[w].total += 1;
+                  if (c.status !== 'Resolved') acc[w].pending += 1;
+                  return acc;
+                }, {});
+                const wardRows = Object.entries(wardCounts).sort((a, b) => b[1].pending - a[1].pending);
+                return (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                    <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                          {isHi ? 'गाँव के विकास कार्य व बजट प्रगति' : 'Active Vikas Karya & Budget Progress'}
+                        </h4>
+                        <button type="button" onClick={() => setActiveTab('works')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                          {isHi ? 'प्रबंधित करें →' : 'Manage Works →'}
+                        </button>
+                      </div>
+                      {works.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'अभी कोई विकास कार्य दर्ज नहीं है' : 'No development works logged yet'}</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {works.slice(0, 4).map((w) => {
+                            const thumb = w.photos?.[0] || w.imageUrl;
+                            return (
+                              <div key={w._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 flex items-center gap-2.5">
+                                {thumb && (
+                                  <img src={thumb} alt={w.title} className="w-10 h-10 rounded-lg object-cover border border-border shrink-0" />
+                                )}
+                                <div className="min-w-0 flex-1 space-y-1">
+                                  <div className="flex items-center justify-between text-xs font-bold gap-2">
+                                    <span className="text-foreground truncate">{w.title}</span>
+                                    <span className="text-emerald-600 shrink-0">{w.progress || 0}%</span>
+                                  </div>
+                                  <div className="text-[10px] text-muted-foreground">₹{Number(w.budget || 0).toLocaleString('en-IN')} · {w.wardNumber || w.category}</div>
+                                  <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                                    <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-5 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                          {isHi ? 'वार्ड-वार लंबित शिकायतें' : 'Ward-Wise Issue Breakdown'}
+                        </h4>
+                        <button type="button" onClick={() => setActiveTab('team')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                          {isHi ? 'टीम व वार्ड →' : 'Team & Wards →'}
+                        </button>
+                      </div>
+                      {wardRows.length === 0 ? (
+                        <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई वार्ड शिकायत नहीं' : 'No ward complaints yet'}</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {wardRows.slice(0, 5).map(([wardName, info]) => (
+                            <div key={wardName} className="p-2.5 rounded-lg bg-background/60 border border-border/70 flex items-center justify-between text-xs">
+                              <span className="font-bold text-foreground truncate">{wardName}</span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <span className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-700 dark:text-amber-400 text-[10px] font-bold">
+                                  {info.pending} {isHi ? 'लंबित' : 'pending'}
+                                </span>
+                                <span className="text-[10px] text-muted-foreground">/ {info.total}</span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             />
           )}
 

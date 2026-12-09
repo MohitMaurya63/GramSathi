@@ -21,7 +21,9 @@ export const RoleDashboardView = ({
   recentTitle,
   recentItems = [],
   quickActions = [],
-  highlights = []
+  highlights = [],
+  completionPct,
+  extraSections = null
 }) => {
   const { i18n } = useTranslation();
   const isHi = i18n.language?.startsWith('hi');
@@ -33,10 +35,17 @@ export const RoleDashboardView = ({
     { iconBg: 'bg-violet-500/10 text-violet-600 dark:text-violet-400', border: 'hover:border-violet-400' },
   ];
 
-  // Compute an overall completion ratio when numeric KPIs exist
+  // Compute an overall completion ratio cleanly (respect explicit prop or % KPI value)
+  const kpi2Str = String(kpis[2]?.value ?? '');
   const totalNum = Number(String(kpis[0]?.value ?? 0).replace(/[^\d.]/g, '')) || 0;
-  const doneNum = Number(String(kpis[2]?.value ?? 0).replace(/[^\d.]/g, '')) || 0;
-  const pct = totalNum > 0 ? Math.min(100, Math.round((doneNum / totalNum) * 100)) : 0;
+  const doneNum = Number(kpi2Str.replace(/[^\d.]/g, '')) || 0;
+  const pct = typeof completionPct === 'number'
+    ? Math.max(0, Math.min(100, Math.round(completionPct)))
+    : kpi2Str.includes('%')
+      ? Math.max(0, Math.min(100, Math.round(doneNum)))
+      : totalNum > 0
+        ? Math.min(100, Math.round((doneNum / totalNum) * 100))
+        : 0;
 
   return (
     <div className="space-y-3">
@@ -127,7 +136,13 @@ export const RoleDashboardView = ({
           ) : (
             <div className="space-y-2">
               {recentItems.slice(0, 6).map((item, idx) => (
-                <div key={item.id || idx} className="p-2.5 rounded-lg border border-border/70 bg-background/60 hover:bg-muted/30 transition-colors flex items-center justify-between gap-2">
+                <div
+                  key={item.id || idx}
+                  onClick={item.onClick}
+                  className={`p-2.5 rounded-lg border border-border/70 bg-background/60 hover:bg-muted/30 transition-colors flex items-center justify-between gap-2 ${
+                    item.onClick ? 'cursor-pointer' : ''
+                  }`}
+                >
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-foreground truncate">{item.title}</div>
                     {item.meta && <div className="text-[11px] text-muted-foreground truncate">{item.meta}</div>}
@@ -175,6 +190,8 @@ export const RoleDashboardView = ({
           )}
         </div>
       </div>
+
+      {extraSections}
     </div>
   );
 };
@@ -287,6 +304,8 @@ export const RoleAnalyticsView = ({
           )}
         </div>
       </div>
+
+      {extraSections}
     </div>
   );
 };
@@ -445,6 +464,8 @@ export const RoleReportsView = ({
           </table>
         </div>
       </div>
+
+      {extraSections}
     </div>
   );
 };

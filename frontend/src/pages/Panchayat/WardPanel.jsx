@@ -351,6 +351,40 @@ const WardPanel = ({ standalone = true }) => {
               value: notices.length,
             },
           ]}
+          extraSections={(() => {
+            const unverified = complaints.filter((c) => !c.wardVerification?.verified);
+            return (
+              <div className="bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    {isHi ? `साइट सत्यापन कतार (${unverified.length})` : `Field Site Verification Queue (${unverified.length})`}
+                  </h4>
+                  <button type="button" onClick={() => setActiveTab('complaints')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                    {isHi ? 'सत्यापन शुरू करें →' : 'Verify Now →'}
+                  </button>
+                </div>
+                {unverified.length === 0 ? (
+                  <p className="text-xs text-emerald-600 font-semibold py-3 text-center">
+                    {isHi ? 'सभी वार्ड शिकायतें साइट-सत्यापित हो चुकी हैं!' : 'All ward complaints are site-verified!'}
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {unverified.slice(0, 4).map((c) => (
+                      <div key={c._id} onClick={() => setActiveTab('complaints')} className="p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/20 hover:border-amber-500/50 cursor-pointer flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-foreground truncate">{c.ticketId || c.category}</div>
+                          <div className="text-[10px] text-muted-foreground truncate">{c.description || c.category}</div>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-[10px] font-bold shrink-0">
+                          {isHi ? 'लंबित' : 'Verify'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         />
       )}
 

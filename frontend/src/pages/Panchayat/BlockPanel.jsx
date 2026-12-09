@@ -295,6 +295,7 @@ const BlockPanel = ({ standalone = true }) => {
           <RoleDashboardView
             title={isHi ? 'ब्लॉक (BDO) डैशबोर्ड' : 'Block Officer (BDO) Dashboard'}
             subtitle={blockScope}
+            completionPct={resRate}
             kpis={[
               { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', value: total, tone: 'text-foreground', onClick: () => setActiveTab('complaints') },
               { label: isHi ? 'लंबित शिकायतें' : 'Pending', value: stats.submitted || 0, tone: 'text-amber-600', hint: `${stats.inProgress || 0} ${isHi ? 'प्रगति पर' : 'in progress'}`, onClick: () => setActiveTab('complaints') },
@@ -319,6 +320,63 @@ const BlockPanel = ({ standalone = true }) => {
               { label: isHi ? 'विश्लेषण' : 'Analytics', onClick: () => setActiveTab('analytics') },
               { label: isHi ? 'रिपोर्ट डाउनलोड' : 'Reports', onClick: () => setActiveTab('reports') },
             ]}
+            extraSections={(
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                      {isHi ? 'ब्लॉक विकास कार्य प्रगति' : 'Block Vikas Karya Progress'}
+                    </h4>
+                    <button type="button" onClick={() => setActiveTab('works')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                      {isHi ? 'सभी कार्य →' : 'All Works →'}
+                    </button>
+                  </div>
+                  {works.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई विकास कार्य दर्ज नहीं' : 'No development works logged'}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {works.slice(0, 4).map((w) => (
+                        <div key={w._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 space-y-1">
+                          <div className="flex items-center justify-between text-xs font-bold gap-2">
+                            <span className="text-foreground truncate">{w.title}</span>
+                            <span className="text-emerald-600 shrink-0">{w.progress || 0}%</span>
+                          </div>
+                          <div className="text-[10px] text-muted-foreground">{w.village} · ₹{Number(w.budget || 0).toLocaleString('en-IN')}</div>
+                          <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${Math.min(100, w.progress || 0)}%` }} />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-5 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                      {isHi ? 'ब्लॉक पंचायत सूची' : 'Block Panchayats'}
+                    </h4>
+                    <button type="button" onClick={() => setActiveTab('panchayats')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                      {isHi ? 'सभी देखें →' : 'View All →'}
+                    </button>
+                  </div>
+                  {panchayats.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई पंचायत डेटा नहीं' : 'No panchayats found'}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {panchayats.slice(0, 4).map((p) => (
+                        <div key={p._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 flex items-center justify-between text-xs">
+                          <span className="font-bold text-foreground truncate">{p._id}</span>
+                          <span className="text-[11px] font-semibold text-muted-foreground shrink-0">
+                            {p.resolved || 0}/{p.total || 0} {isHi ? 'हल' : 'resolved'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           />
         );
       })()}

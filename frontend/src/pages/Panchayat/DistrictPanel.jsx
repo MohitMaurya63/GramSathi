@@ -504,6 +504,7 @@ const DistrictPanel = ({ standalone = false }) => {
           <RoleDashboardView
             title={isHi ? 'ज़िला पंचायत डैशबोर्ड' : 'District Panchayat Dashboard'}
             subtitle={scopeLabel}
+            completionPct={resRate}
             kpis={[
               { label: isHi ? 'कुल शिकायतें' : 'Total Complaints', value: total, tone: 'text-foreground', onClick: () => { setActiveTab('complaints'); setStatusFilter('all'); } },
               { label: isHi ? 'लंबित शिकायतें' : 'Pending', value: stats.submitted || 0, tone: 'text-amber-600', hint: `${stats.inProgress || 0} ${isHi ? 'प्रगति पर' : 'in progress'}`, onClick: () => { setActiveTab('complaints'); setStatusFilter('Submitted'); } },
@@ -528,6 +529,65 @@ const DistrictPanel = ({ standalone = false }) => {
               { label: isHi ? 'विश्लेषण' : 'Analytics', onClick: () => setActiveTab('analytics') },
               { label: isHi ? 'रिपोर्ट डाउनलोड' : 'Reports', onClick: () => setActiveTab('reports') },
             ]}
+            extraSections={(
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                      {isHi ? 'ग्राम पंचायत निस्तारण रैंकिंग' : 'Gram Panchayat SLA & Resolution'}
+                    </h4>
+                    <button type="button" onClick={() => setActiveTab('panchayats')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                      {isHi ? 'सभी देखें →' : 'View All →'}
+                    </button>
+                  </div>
+                  {panchayats.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई पंचायत डेटा उपलब्ध नहीं' : 'No Panchayat records yet'}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {panchayats.slice(0, 5).map((p) => {
+                        const pTotal = p.total || 0;
+                        const pResolved = p.resolved || 0;
+                        const pPct = pTotal > 0 ? Math.round((pResolved / pTotal) * 100) : 0;
+                        return (
+                          <div key={p._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold">
+                              <span className="text-foreground truncate">{p._id || (isHi ? 'अनाम पंचायत' : 'Unnamed')}</span>
+                              <span className="text-emerald-600 shrink-0">{pResolved}/{pTotal} ({pPct}%)</span>
+                            </div>
+                            <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                              <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${pPct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-5 bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2.5">
+                  <div className="flex items-center justify-between border-b border-border/60 pb-2">
+                    <h4 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                      {isHi ? 'ताज़ा ज़िला सूचनाएं' : 'Active District Notices'}
+                    </h4>
+                    <button type="button" onClick={() => setActiveTab('notices')} className="text-[11px] font-bold text-emerald-600 hover:underline cursor-pointer">
+                      {isHi ? '+ जारी करें' : '+ Publish'}
+                    </button>
+                  </div>
+                  {notices.length === 0 ? (
+                    <p className="text-xs text-muted-foreground py-4 text-center">{isHi ? 'कोई सक्रिय ज़िला सूचना नहीं' : 'No active notices'}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {notices.slice(0, 4).map((n) => (
+                        <div key={n._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70">
+                          <div className="text-xs font-bold text-foreground truncate">{n.title}</div>
+                          <div className="text-[11px] text-muted-foreground truncate">{n.village || (isHi ? 'संपूर्ण ज़िला' : 'District-Wide')}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           />
         );
       })()}
