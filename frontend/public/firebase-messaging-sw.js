@@ -2,14 +2,13 @@
 importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/9.0.0/firebase-messaging-compat.js');
 
-// PLACEHOLDER: Replace with your actual config
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyBLsM-ULdyIQ2VL4EMs0PWVDzDcol6Mb2A",
+  authDomain: "gramsathi-19fe7.firebaseapp.com",
+  projectId: "gramsathi-19fe7",
+  storageBucket: "gramsathi-19fe7.firebasestorage.app",
+  messagingSenderId: "613686119162",
+  appId: "1:613686119162:web:faa338a6ac278c04ce9743"
 };
 
 try {

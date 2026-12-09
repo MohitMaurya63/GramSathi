@@ -39,6 +39,9 @@ backups/
 uploads/
 **/uploads/
 GramSathi_Role_Credentials.pdf
+firebase-service-account.json
+**/firebase-service-account.json
+*firebase-adminsdk*.json
 
 # Editor & OS files
 .vscode/
