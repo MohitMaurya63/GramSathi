@@ -36,8 +36,15 @@ app.use(helmet({
 app.use(compression());
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
-// Strict CORS to prevent CSRF (supports FRONTEND_URL, CLIENT_URL, comma-separated origins, and Vercel previews)
-const allowedOrigins = ['http://localhost:5173', 'http://localhost:5174'];
+// Strict CORS to prevent CSRF (supports FRONTEND_URL, CLIENT_URL, comma-separated origins, Vercel previews, and Capacitor/mobile WebView origins)
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+];
 const envOriginSources = [process.env.FRONTEND_URL, process.env.CLIENT_URL].filter(Boolean);
 for (const rawList of envOriginSources) {
   for (const item of rawList.split(',')) {
