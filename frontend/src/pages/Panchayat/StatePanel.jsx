@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone,
   CheckCircle2, Clock, AlertCircle, Send, Trash2, MapPin, RefreshCw, BarChart3,
-  LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList, UserPlus
+  LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList, UserPlus, IndianRupee, FileText
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -48,8 +48,24 @@ const StatePanel = ({ standalone = true }) => {
   const [notices, setNotices] = useState([]);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeType, setNoticeType] = useState('circular');
+  const [goNumber, setGoNumber] = useState('');
+  const [attachmentUrl, setAttachmentUrl] = useState('');
+  const [attachmentName, setAttachmentName] = useState('');
+  const [uploadingPdf, setUploadingPdf] = useState(false);
   const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
+
+  const [fundEntries, setFundEntries] = useState([]);
+  const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [grantForm, setGrantForm] = useState({
+    district: '',
+    schemeSource: 'State Finance Commission',
+    title: '',
+    amount: '',
+    referenceNo: '',
+  });
+  const [savingGrant, setSavingGrant] = useState(false);
 
   // Complaint actions & overdue filter
   const [escalatedOnly, setEscalatedOnly] = useState(false);
@@ -70,6 +86,10 @@ const StatePanel = ({ standalone = true }) => {
         api.get('/complaints/state-overview'),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
       ]);
+      const stateName = res.data?.officer?.state || '';
+      const fundRes = await api.get(`/complaints/funds${stateName ? `?state=${encodeURIComponent(stateName)}` : ''}`).catch(() => ({ data: { data: [], summary: {} } }));
+      setFundEntries(fundRes.data?.data || []);
+      setFundSummary(fundRes.data?.summary || { totalGrants: 0, totalSpent: 0, balance: 0 });
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
@@ -142,12 +162,19 @@ const StatePanel = ({ standalone = true }) => {
       await api.post('/complaints/notices', {
         title: noticeTitle.trim(),
         content: noticeContent.trim(),
+        type: noticeType,
+        goNumber: goNumber.trim(),
+        attachmentUrl: attachmentUrl.trim(),
+        attachmentName: attachmentName.trim(),
         state: officer?.state || '',
         expiryDate: noticeExpiry,
       });
-      toast.success(isHi ? 'राज्य सूचना प्रकाशित हुई!' : 'State notice published!');
+      toast.success(isHi ? 'राज्य निर्देश / शासनादेश प्रकाशित हुआ!' : 'State notice / GO published!');
       setNoticeTitle('');
       setNoticeContent('');
+      setGoNumber('');
+      setAttachmentUrl('');
+      setAttachmentName('');
       setNoticeExpiry(defaultExpiry());
       loadState();
     } catch (err) {
@@ -163,8 +190,9 @@ const StatePanel = ({ standalone = true }) => {
     { id: 'complaints', label: isHi ? 'राज्य शिकायतें' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
     { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'schemes', label: isHi ? 'योजना / CSC आवेदन' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
+    { id: 'funds', label: isHi ? 'राज्य अनुदान आवंटन' : 'State Grants', count: fundEntries.length, icon: IndianRupee },
     { id: 'officers', label: isHi ? 'अधिकारी नेटवर्क' : 'Officers', count: stats.officerCount || 0, icon: Users },
-    { id: 'notices', label: isHi ? 'राज्य निर्देश' : 'State Notices', count: notices.length, icon: Megaphone },
+    { id: 'notices', label: isHi ? 'शासनादेश (GO)' : 'GO & Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
     { id: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports', count: null, icon: FileSpreadsheet },
   ];
@@ -445,17 +473,170 @@ const StatePanel = ({ standalone = true }) => {
         </div>
       )}
 
+      {activeTab === 'funds' && (() => {
+        const byDistrict = fundEntries.reduce((acc, f) => {
+          const dist = f.district || (isHi ? 'अन्य' : 'Unassigned');
+          if (!acc[dist]) acc[dist] = { district: dist, grants: 0, spent: 0 };
+          if (f.entryType === 'grant_received') acc[dist].grants += Number(f.amount) || 0;
+          else acc[dist].spent += Number(f.amount) || 0;
+          return acc;
+        }, {});
+        const districtRows = Object.values(byDistrict);
+        return (
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'राज्य कुल आवंटित अनुदान' : 'Total State Grants'}</div>
+                <div className="text-lg font-black text-emerald-600">₹{(fundSummary.totalGrants || 0).toLocaleString('en-IN')}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल व्यय रिपोर्टेड' : 'Total Expenditure'}</div>
+                <div className="text-lg font-black text-rose-600">₹{(fundSummary.totalSpent || 0).toLocaleString('en-IN')}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'शेष राज्य राशि' : 'Unspent Balance'}</div>
+                <div className="text-lg font-black text-sky-600">₹{(fundSummary.balance || 0).toLocaleString('en-IN')}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!grantForm.district.trim() || !grantForm.title.trim() || !(Number(grantForm.amount) > 0)) {
+                    return toast.error(isHi ? 'ज़िला, शीर्षक और राशि आवश्यक है' : 'District, title and valid amount required');
+                  }
+                  try {
+                    setSavingGrant(true);
+                    await api.post('/complaints/funds', {
+                      entryType: 'grant_received',
+                      title: grantForm.title,
+                      schemeSource: grantForm.schemeSource,
+                      amount: Number(grantForm.amount),
+                      referenceNo: grantForm.referenceNo,
+                      district: grantForm.district,
+                      state: officer?.state || '',
+                    });
+                    toast.success(isHi ? 'ज़िले को राज्य अनुदान जारी किया गया' : 'State grant allocated to district');
+                    setGrantForm({ district: '', schemeSource: 'State Finance Commission', title: '', amount: '', referenceNo: '' });
+                    loadState();
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || 'Failed to allocate grant');
+                  } finally {
+                    setSavingGrant(false);
+                  }
+                }}
+                className="lg:col-span-5 bg-card rounded-xl border border-border p-3 space-y-2 h-fit"
+              >
+                <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+                  <IndianRupee className="w-3.5 h-3.5 text-emerald-600" /> {isHi ? 'ज़िले को राज्य अनुदान आवंटित करें' : 'Allocate Grant to District'}
+                </h3>
+                <input type="text" required list="state-districts-datalist" value={grantForm.district} onChange={(e) => setGrantForm((p) => ({ ...p, district: e.target.value }))} placeholder={isHi ? 'ज़िला चुनें (जैसे Gonda)' : 'Target District (e.g. Gonda)'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                <datalist id="state-districts-datalist">
+                  {districts.map((d) => <option key={d._id} value={d._id} />)}
+                </datalist>
+                <input type="text" required value={grantForm.title} onChange={(e) => setGrantForm((p) => ({ ...p, title: e.target.value }))} placeholder={isHi ? 'अनुदान शीर्षक / योजना किस्त' : 'Grant Purpose / Installment'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                <div className="grid grid-cols-2 gap-2">
+                  <select value={grantForm.schemeSource} onChange={(e) => setGrantForm((p) => ({ ...p, schemeSource: e.target.value }))} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background">
+                    <option value="State Finance Commission">State Finance Commission</option>
+                    <option value="15th Finance Commission">15th Finance Commission</option>
+                    <option value="MGNREGA">MGNREGA</option>
+                    <option value="Swachh Bharat Mission">Swachh Bharat Mission</option>
+                    <option value="CM Gramin Vikas">CM Gramin Vikas</option>
+                  </select>
+                  <input type="number" required min={1} value={grantForm.amount} onChange={(e) => setGrantForm((p) => ({ ...p, amount: e.target.value }))} placeholder={isHi ? 'राशि (₹)' : 'Amount (₹)'} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                </div>
+                <input type="text" value={grantForm.referenceNo} onChange={(e) => setGrantForm((p) => ({ ...p, referenceNo: e.target.value }))} placeholder={isHi ? 'शासनादेश / स्वीकृति संख्या' : 'GO / Sanction Ref No.'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+                <button type="submit" disabled={savingGrant} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer">
+                  {savingGrant ? (isHi ? 'आवंटित हो रहा है...' : 'Allocating...') : (isHi ? 'अनुदान आवंटित करें' : 'Allocate Grant')}
+                </button>
+              </form>
+
+              <div className="lg:col-span-7 bg-card rounded-xl border border-border p-3 space-y-2">
+                <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'ज़िला-वार अनुदान एवं व्यय सारांश' : 'District-wise Grant Allocation Summary'}</h3>
+                {districtRows.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई अनुदान डेटा नहीं है।' : 'No state/district grant records yet.'}</div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-border text-[10px] text-muted-foreground uppercase">
+                          <th className="py-1.5 text-left">{isHi ? 'ज़िला' : 'District'}</th>
+                          <th className="py-1.5 text-right">{isHi ? 'आवंटित' : 'Grants'}</th>
+                          <th className="py-1.5 text-right">{isHi ? 'व्यय' : 'Spent'}</th>
+                          <th className="py-1.5 text-right">{isHi ? 'शेष' : 'Balance'}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {districtRows.map((row) => (
+                          <tr key={row.district}>
+                            <td className="py-1.5 font-bold text-foreground">{row.district}</td>
+                            <td className="py-1.5 text-right text-emerald-600 font-bold">₹{row.grants.toLocaleString('en-IN')}</td>
+                            <td className="py-1.5 text-right text-rose-600 font-bold">₹{row.spent.toLocaleString('en-IN')}</td>
+                            <td className="py-1.5 text-right text-sky-600 font-bold">₹{(row.grants - row.spent).toLocaleString('en-IN')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {activeTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
           <form onSubmit={handlePublishNotice} className="lg:col-span-5 bg-card rounded-xl border border-border p-3 space-y-2">
-            <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'राज्य निर्देश जारी करें' : 'Publish State Notice'}</h3>
-            <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-emerald-600" /> {isHi ? 'शासनादेश (GO) / राज्य निर्देश जारी करें' : 'Publish State Circular / GO (PDF)'}
+            </h3>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={noticeType} onChange={(e) => setNoticeType(e.target.value)} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background font-semibold">
+                <option value="circular">{isHi ? 'शासनादेश / Circular' : 'Govt. Circular / GO'}</option>
+                <option value="notice">{isHi ? 'सामान्य राज्य निर्देश' : 'General State Notice'}</option>
+              </select>
+              <input type="text" value={goNumber} onChange={(e) => setGoNumber(e.target.value)} placeholder={isHi ? 'GO संख्या (जैसे GO-2026/14)' : 'GO No. (e.g. GO-2026/14)'} className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+            </div>
+            <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक' : 'Notice / Circular title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'विवरण लिखें...' : 'Official directive...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            <div className="p-2 rounded-lg border border-dashed border-border bg-secondary/20 space-y-1.5">
+              <label className="block text-[10px] font-bold text-muted-foreground">
+                {isHi ? 'शासनादेश PDF अपलोड करें (वैकल्पिक, max 10MB)' : 'Upload Circular / GO PDF (Optional, max 10MB)'}
+              </label>
+              <input
+                type="file"
+                accept="application/pdf,.pdf"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    setUploadingPdf(true);
+                    const fd = new FormData();
+                    fd.append('document', file);
+                    const upRes = await api.post('/upload/document', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+                    setAttachmentUrl(upRes.data?.url || '');
+                    setAttachmentName(upRes.data?.name || file.name);
+                    toast.success(isHi ? 'PDF अपलोड हो गई' : 'PDF attached successfully');
+                  } catch (err) {
+                    toast.error(err.response?.data?.message || 'PDF upload failed');
+                  } finally {
+                    setUploadingPdf(false);
+                  }
+                }}
+                className="w-full text-[11px]"
+              />
+              {uploadingPdf && <p className="text-[10px] text-amber-600 font-semibold">{isHi ? 'PDF अपलोड हो रही है...' : 'Uploading PDF...'}</p>}
+              {attachmentUrl && (
+                <p className="text-[10px] text-emerald-600 font-bold truncate">✓ Attached: {attachmentName || 'Circular.pdf'}</p>
+              )}
+            </div>
             <div>
               <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
               <input type="date" value={noticeExpiry} min={new Date().toISOString().split('T')[0]} onChange={(e) => setNoticeExpiry(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             </div>
-            <button type="submit" disabled={publishing} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
+            <button type="submit" disabled={publishing || uploadingPdf} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50">
               <Send className="w-3.5 h-3.5" /> {publishing ? (isHi ? 'जारी हो रहा...' : 'Publishing...') : (isHi ? 'प्रकाशित करें' : 'Publish')}
             </button>
           </form>
@@ -463,10 +644,22 @@ const StatePanel = ({ standalone = true }) => {
             {notices.map((n) => (
               <div key={n._id} className="bg-card p-2.5 rounded-xl border border-border flex justify-between gap-2">
                 <div>
-                  <div className="text-xs font-bold text-foreground">{n.title}</div>
-                  <div className="text-[11px] text-muted-foreground">{n.content}</div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {n.type === 'circular' && (
+                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-600 text-white uppercase">
+                        {n.goNumber ? `GO ${n.goNumber}` : 'Circular'}
+                      </span>
+                    )}
+                    <div className="text-xs font-bold text-foreground">{n.title}</div>
+                  </div>
+                  <div className="text-[11px] text-muted-foreground mt-0.5">{n.content}</div>
+                  {n.attachmentUrl && (
+                    <a href={n.attachmentUrl} target="_blank" rel="noreferrer" className="inline-block mt-1 text-[11px] font-bold text-emerald-600 hover:underline">
+                      📄 {n.attachmentName || 'View GO PDF'}
+                    </a>
+                  )}
                 </div>
-                <button type="button" onClick={async () => { await api.delete(`/complaints/notices/${n._id}`); loadState(); }} className="p-1 text-rose-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                <button type="button" onClick={async () => { await api.delete(`/complaints/notices/${n._id}`); loadState(); }} className="p-1 text-rose-600 cursor-pointer shrink-0"><Trash2 className="w-3.5 h-3.5" /></button>
               </div>
             ))}
           </div>

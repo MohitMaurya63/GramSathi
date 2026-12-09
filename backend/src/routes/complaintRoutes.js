@@ -4,6 +4,8 @@ const PanchayatComplaint = require('../models/PanchayatComplaint');
 const PanchayatWork = require('../models/PanchayatWork');
 const GramSabhaMeeting = require('../models/GramSabhaMeeting');
 const PanchayatFundEntry = require('../models/PanchayatFundEntry');
+const WardSurvey = require('../models/WardSurvey');
+const BlockInspection = require('../models/BlockInspection');
 const Announcement = require('../models/Announcement');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
@@ -736,7 +738,7 @@ router.get('/notices', asyncHandler(async (req, res) => {
 }));
 
 router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'state_admin', 'health_worker', 'krishi_expert', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { title, content, type = 'notice', village, district, state, block, expiryDate } = req.body;
+  const { title, content, type = 'notice', village, district, state, block, expiryDate, goNumber, attachmentUrl, attachmentName } = req.body;
   if (!title || !content) return res.status(400).json({ message: 'Title and content are required' });
   if (!expiryDate) return res.status(400).json({ message: 'Expiry date is required for notices' });
 
@@ -773,7 +775,10 @@ router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admi
   const notice = await Announcement.create({
     title: title.trim(),
     content: content.trim(),
-    type: ['notice', 'announcement', 'public_info'].includes(type) ? type : 'notice',
+    type: ['notice', 'announcement', 'public_info', 'circular', 'show_cause'].includes(type) ? type : 'notice',
+    goNumber: (goNumber || '').trim(),
+    attachmentUrl: (attachmentUrl || '').trim(),
+    attachmentName: (attachmentName || '').trim(),
     state: targetState,
     district: targetDistrict,
     block: targetBlock,
@@ -786,17 +791,21 @@ router.post('/notices', auth, authorize('panchayat_admin', 'sachiv', 'block_admi
   res.status(201).json({ data: notice, message: 'Official notice published successfully' });
 }));
 
-router.delete('/notices/:id', auth, authorize('panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.delete('/notices/:id', auth, authorize('panchayat_admin', 'sachiv', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const notice = await Announcement.findById(req.params.id);
   if (!notice) return res.status(404).json({ message: 'Notice not found' });
 
-  const officer = await User.findById(req.userData.userId).select('role village district').lean();
+  const officer = await User.findById(req.userData.userId).select('role village district state').lean();
   if (['panchayat_admin', 'sachiv'].includes(officer.role)) {
     const sameVillage = officer?.village && notice.village?.toLowerCase() === officer.village.trim().toLowerCase();
     if (!sameVillage) return res.status(403).json({ message: 'Access denied' });
   } else if (officer.role === 'district_admin') {
     const sameDistrict = officer?.district && notice.district?.toLowerCase() === officer.district.trim().toLowerCase();
     if (!sameDistrict) return res.status(403).json({ message: 'Access denied' });
+  } else if (officer.role === 'state_admin') {
+    const sameCreator = String(notice.createdBy) === String(req.userData.userId);
+    const sameState = officer?.state && notice.state?.toLowerCase() === officer.state.trim().toLowerCase();
+    if (!sameCreator && !sameState) return res.status(403).json({ message: 'Access denied' });
   }
 
   await notice.deleteOne();
@@ -1230,8 +1239,14 @@ router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin'
     return res.status(400).json({ message: 'Valid entryType, title, and amount are required' });
   }
   const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
-  const targetVillage = ['panchayat_admin', 'sachiv'].includes(officer.role) ? officer.village : (village || officer.village || '');
-  if (!targetVillage) return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+  const targetVillage = ['panchayat_admin', 'sachiv'].includes(officer.role) ? officer.village : (village || '');
+  const targetDistrict = (district || officer.district || '').trim();
+  if (!targetVillage && !['state_admin', 'district_admin', 'block_admin', 'admin', 'super_admin'].includes(officer.role)) {
+    return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+  }
+  if (!targetVillage && !targetDistrict) {
+    return res.status(400).json({ message: 'Target District or Gram Panchayat is required' });
+  }
 
   const doc = await PanchayatFundEntry.create({
     entryType,
@@ -1242,9 +1257,9 @@ router.post('/funds', auth, authorize('panchayat_admin', 'sachiv', 'block_admin'
     entryDate: entryDate ? new Date(entryDate) : new Date(),
     remarks: (remarks || '').trim(),
     state: (state || officer.state || '').trim(),
-    district: (district || officer.district || '').trim(),
+    district: targetDistrict,
     block: (block || officer.block || '').trim(),
-    village: targetVillage.trim(),
+    village: (targetVillage || '').trim(),
     createdBy: req.userData.userId,
   });
   res.status(201).json({ data: doc, message: 'Fund ledger entry recorded' });
@@ -1291,6 +1306,98 @@ router.put('/crop-queries/:id', auth, authorize('krishi_expert', 'admin', 'super
   );
   if (!doc) return res.status(404).json({ message: 'Crop query not found' });
   res.status(200).json({ data: doc, message: 'Expert advice saved' });
+}));
+
+// ==========================================
+// 7. WARD BENEFICIARY SURVEY LOG & BLOCK FIELD INSPECTIONS
+// ==========================================
+
+router.get('/ward-surveys', auth, authorize('ward_member', 'sachiv', 'panchayat_admin', 'lekhpal', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const officer = await User.findById(req.userData.userId).select('role village district wardNumber').lean();
+  const query = {};
+  if (officer?.role === 'ward_member') {
+    if (officer.village) query.village = exactRx(officer.village);
+    if (officer.wardNumber) query.wardNumber = exactRx(officer.wardNumber);
+  } else if (['sachiv', 'panchayat_admin', 'lekhpal'].includes(officer?.role)) {
+    if (officer.village) query.village = exactRx(officer.village);
+  } else if (req.query.village) {
+    query.village = exactRx(req.query.village);
+  } else if (officer?.district) {
+    query.district = exactRx(officer.district);
+  }
+  const surveys = await WardSurvey.find(query).sort({ createdAt: -1 }).limit(150).lean();
+  res.status(200).json({ data: surveys });
+}));
+
+router.post('/ward-surveys', auth, authorize('ward_member', 'sachiv', 'panchayat_admin', 'lekhpal', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { headName, mobile, wardNumber, familyMembers, rationCardType, schemes, eligibilityStatus, remarks, village } = req.body;
+  if (!headName) return res.status(400).json({ message: 'Head of household name is required' });
+  const officer = await User.findById(req.userData.userId).select('name role state district block village wardNumber').lean();
+  const targetVillage = officer?.village || village;
+  if (!targetVillage) return res.status(400).json({ message: 'Gram Panchayat / village is required' });
+
+  const doc = await WardSurvey.create({
+    headName: headName.trim(),
+    mobile: (mobile || '').trim(),
+    wardNumber: (wardNumber || officer?.wardNumber || '').trim(),
+    familyMembers: Number(familyMembers) || 1,
+    rationCardType: ['AAY', 'PHH', 'APL', 'None'].includes(rationCardType) ? rationCardType : 'PHH',
+    schemes: Array.isArray(schemes) ? schemes : [],
+    eligibilityStatus: ['Eligible', 'Enrolled', 'Pending Verification', 'Not Eligible'].includes(eligibilityStatus) ? eligibilityStatus : 'Eligible',
+    remarks: (remarks || '').trim(),
+    state: officer?.state || '',
+    district: officer?.district || '',
+    block: officer?.block || '',
+    village: targetVillage.trim(),
+    surveyedBy: req.userData.userId,
+    surveyedByName: officer?.name || 'Ward Member',
+  });
+  res.status(201).json({ data: doc, message: 'Household survey logged' });
+}));
+
+router.put('/ward-surveys/:id', auth, authorize('ward_member', 'sachiv', 'panchayat_admin', 'lekhpal', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { eligibilityStatus, remarks, schemes } = req.body;
+  const update = {};
+  if (['Eligible', 'Enrolled', 'Pending Verification', 'Not Eligible'].includes(eligibilityStatus)) update.eligibilityStatus = eligibilityStatus;
+  if (remarks !== undefined) update.remarks = String(remarks).trim();
+  if (Array.isArray(schemes)) update.schemes = schemes;
+  const doc = await WardSurvey.findByIdAndUpdate(req.params.id, { $set: update }, { new: true });
+  if (!doc) return res.status(404).json({ message: 'Survey record not found' });
+  res.status(200).json({ data: doc, message: 'Survey record updated' });
+}));
+
+router.get('/inspections', auth, authorize('block_admin', 'district_admin', 'state_admin', 'panchayat_admin', 'sachiv', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
+  const query = {};
+  if (['panchayat_admin', 'sachiv'].includes(officer?.role) && officer.village) query.village = exactRx(officer.village);
+  else if (officer?.role === 'block_admin' && officer.block) query.block = exactRx(officer.block);
+  else if (officer?.role === 'district_admin' && officer.district) query.district = exactRx(officer.district);
+  else if (req.query.block) query.block = exactRx(req.query.block);
+  else if (req.query.district) query.district = exactRx(req.query.district);
+
+  const inspections = await BlockInspection.find(query).sort({ visitDate: -1, createdAt: -1 }).limit(150).lean();
+  res.status(200).json({ data: inspections });
+}));
+
+router.post('/inspections', auth, authorize('block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { village, inspectionType, visitDate, findings, actionRequired, rating } = req.body;
+  if (!village || !findings) return res.status(400).json({ message: 'Gram Panchayat and findings are required' });
+  const officer = await User.findById(req.userData.userId).select('name state district block').lean();
+
+  const doc = await BlockInspection.create({
+    village: village.trim(),
+    inspectionType: inspectionType || 'Vikas Karya',
+    visitDate: visitDate ? new Date(visitDate) : new Date(),
+    findings: findings.trim(),
+    actionRequired: (actionRequired || '').trim(),
+    rating: ['Satisfactory', 'Needs Improvement', 'Critical'].includes(rating) ? rating : 'Satisfactory',
+    state: officer?.state || '',
+    district: officer?.district || '',
+    block: officer?.block || '',
+    inspectedBy: req.userData.userId,
+    inspectedByName: officer?.name || 'Block Officer',
+  });
+  res.status(201).json({ data: doc, message: 'Field inspection visit logged' });
 }));
 
 module.exports = router;

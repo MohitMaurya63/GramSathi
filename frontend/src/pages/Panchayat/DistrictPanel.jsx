@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone, CheckCircle2,
   Clock, AlertCircle, Search, MapPin, RefreshCw, UserPlus, Send, Trash2, ExternalLink,
-  BarChart3, LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList
+  BarChart3, LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList, IndianRupee
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -58,6 +58,17 @@ const DistrictPanel = ({ standalone = false }) => {
   const [newWorkBudget, setNewWorkBudget] = useState('');
   const [newWorkCategory, setNewWorkCategory] = useState('Road / Kharanja');
   const [savingNewWork, setSavingNewWork] = useState(false);
+  const [fundEntries, setFundEntries] = useState([]);
+  const [fundSummary, setFundSummary] = useState({ totalGrants: 0, totalSpent: 0, balance: 0 });
+  const [grantForm, setGrantForm] = useState({
+    village: '',
+    block: '',
+    schemeSource: '15th Finance Commission',
+    title: '',
+    amount: '',
+    referenceNo: '',
+  });
+  const [savingGrant, setSavingGrant] = useState(false);
 
   // Assign Officer Form
   const [assignEmail, setAssignEmail] = useState('');
@@ -75,6 +86,7 @@ const DistrictPanel = ({ standalone = false }) => {
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
   const [noticeVillage, setNoticeVillage] = useState('');
+  const [noticeType, setNoticeType] = useState('notice');
   const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
 
@@ -90,6 +102,10 @@ const DistrictPanel = ({ standalone = false }) => {
         api.get(`/complaints/district-overview?${params.toString()}`),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
       ]);
+      const distName = res.data?.officer?.district || '';
+      const fundRes = await api.get(`/complaints/funds${distName ? `?district=${encodeURIComponent(distName)}` : ''}`).catch(() => ({ data: { data: [], summary: {} } }));
+      setFundEntries(fundRes.data?.data || []);
+      setFundSummary(fundRes.data?.summary || { totalGrants: 0, totalSpent: 0, balance: 0 });
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
@@ -177,15 +193,17 @@ const DistrictPanel = ({ standalone = false }) => {
       await api.post('/complaints/notices', {
         title: noticeTitle.trim(),
         content: noticeContent.trim(),
+        type: noticeType,
         village: noticeVillage.trim(),
         district: officer?.district || '',
         state: officer?.state || '',
         expiryDate: noticeExpiry,
       });
-      toast.success(isHi ? 'ज़िला सूचना प्रकाशित हुई!' : 'District notice published!');
+      toast.success(noticeType === 'show_cause' ? (isHi ? 'कारण बताओ नोटिस जारी हुआ!' : 'Show-Cause Warning issued!') : (isHi ? 'ज़िला सूचना प्रकाशित हुई!' : 'District notice published!'));
       setNoticeTitle('');
       setNoticeContent('');
       setNoticeVillage('');
+      setNoticeType('notice');
       setNoticeExpiry(defaultExpiry());
       loadData();
     } catch (err) {
@@ -205,6 +223,7 @@ const DistrictPanel = ({ standalone = false }) => {
     { id: 'complaints', label: isHi ? 'शिकायत निगरानी' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
     { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'schemes', label: isHi ? 'योजना / CSC' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
+    { id: 'funds', label: isHi ? 'अनुदान आवंटन' : 'Grant Release', count: fundEntries.length, icon: IndianRupee },
     { id: 'officers', label: isHi ? 'अधिकारी टीम' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ज़िला सूचनाएं' : 'Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -344,12 +363,26 @@ const DistrictPanel = ({ standalone = false }) => {
                       <td className="py-2.5 px-4 text-center text-sky-600 font-semibold">{p.inProgress}</td>
                       <td className="py-2.5 px-4 text-center text-emerald-600 font-semibold">{p.resolved}</td>
                       <td className="py-2.5 px-4 text-right">
-                        <button
-                          onClick={() => { setVillageFilter(p._id); setActiveTab('complaints'); }}
-                          className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
-                        >
-                          {isHi ? 'शिकायतें देखें' : 'View Issues'}
-                        </button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            onClick={() => { setVillageFilter(p._id); setActiveTab('complaints'); }}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                          >
+                            {isHi ? 'शिकायतें देखें' : 'View Issues'}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setNoticeType('show_cause');
+                              setNoticeVillage(p._id || '');
+                              setNoticeTitle(isHi ? `कारण बताओ नोटिस — ${p._id}` : `Show-Cause Notice — ${p._id}`);
+                              setNoticeContent(isHi ? `${p._id} पंचायत में लंबित शिकायतों/कार्यों के शीघ्र निस्तारण हेतु 3 दिनों में स्पष्टीकरण प्रस्तुत करें।` : `Explain pending complaints/works in ${p._id} Gram Panchayat and submit compliance within 3 days.`);
+                              setActiveTab('notices');
+                            }}
+                            className="px-2 py-1 text-[11px] font-semibold rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            {isHi ? 'चेतावनी' : 'Show-Cause'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -705,13 +738,123 @@ const DistrictPanel = ({ standalone = false }) => {
         </div>
       )}
 
+      {/* TAB: GRANT RELEASE */}
+      {activeTab === 'funds' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="text-[10px] font-bold text-slate-400 uppercase">{isHi ? 'कुल आवंटित अनुदान' : 'Total Grants Released'}</div>
+              <div className="text-lg font-black text-emerald-600">₹{(fundSummary.totalGrants || 0).toLocaleString('en-IN')}</div>
+            </div>
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="text-[10px] font-bold text-slate-400 uppercase">{isHi ? 'पंचायतों द्वारा व्यय' : 'Expenditure Reported'}</div>
+              <div className="text-lg font-black text-rose-600">₹{(fundSummary.totalSpent || 0).toLocaleString('en-IN')}</div>
+            </div>
+            <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+              <div className="text-[10px] font-bold text-slate-400 uppercase">{isHi ? 'अवशेष राशि' : 'Unspent Balance'}</div>
+              <div className="text-lg font-black text-sky-600">₹{(fundSummary.balance || 0).toLocaleString('en-IN')}</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!grantForm.title.trim() || !(Number(grantForm.amount) > 0)) {
+                  return toast.error(isHi ? 'शीर्षक और राशि आवश्यक है' : 'Title and valid amount required');
+                }
+                try {
+                  setSavingGrant(true);
+                  await api.post('/complaints/funds', {
+                    entryType: 'grant_received',
+                    title: grantForm.title,
+                    schemeSource: grantForm.schemeSource,
+                    amount: Number(grantForm.amount),
+                    referenceNo: grantForm.referenceNo,
+                    village: grantForm.village,
+                    block: grantForm.block,
+                    district: officer?.district || '',
+                    state: officer?.state || '',
+                  });
+                  toast.success(isHi ? 'अनुदान राशि जारी की गई' : 'Grant released successfully');
+                  setGrantForm({ village: '', block: '', schemeSource: '15th Finance Commission', title: '', amount: '', referenceNo: '' });
+                  loadData();
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to release grant');
+                } finally {
+                  setSavingGrant(false);
+                }
+              }}
+              className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 h-fit"
+            >
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <IndianRupee className="w-4 h-4 text-emerald-600" /> {isHi ? 'पंचायत / ब्लॉक को अनुदान जारी करें' : 'Release Grant to Panchayat / Block'}
+              </h2>
+              <input type="text" required value={grantForm.title} onChange={(e) => setGrantForm((p) => ({ ...p, title: e.target.value }))} placeholder={isHi ? 'किस्त / कार्य शीर्षक' : 'Grant Installment / Purpose'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+              <div className="grid grid-cols-2 gap-2">
+                <input type="text" list="dist-panchayats-datalist" value={grantForm.village} onChange={(e) => setGrantForm((p) => ({ ...p, village: e.target.value }))} placeholder={isHi ? 'ग्राम पंचायत' : 'Gram Panchayat'} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+                <datalist id="dist-panchayats-datalist">
+                  {panchayats.map((p) => <option key={p._id} value={p._id} />)}
+                </datalist>
+                <input type="text" value={grantForm.block} onChange={(e) => setGrantForm((p) => ({ ...p, block: e.target.value }))} placeholder={isHi ? 'ब्लॉक' : 'Block'} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select value={grantForm.schemeSource} onChange={(e) => setGrantForm((p) => ({ ...p, schemeSource: e.target.value }))} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
+                  <option value="15th Finance Commission">15th Finance Commission</option>
+                  <option value="State Finance Commission">State Finance Commission</option>
+                  <option value="MGNREGA">MGNREGA</option>
+                  <option value="Swachh Bharat Mission">Swachh Bharat Mission</option>
+                  <option value="DM Discretionary Fund">DM Discretionary Fund</option>
+                </select>
+                <input type="number" required min={1} value={grantForm.amount} onChange={(e) => setGrantForm((p) => ({ ...p, amount: e.target.value }))} placeholder={isHi ? 'राशि (₹)' : 'Amount (₹)'} className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+              </div>
+              <input type="text" value={grantForm.referenceNo} onChange={(e) => setGrantForm((p) => ({ ...p, referenceNo: e.target.value }))} placeholder={isHi ? 'स्वीकृति / पत्र संख्या' : 'Sanction / Order No.'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
+              <button type="submit" disabled={savingGrant} className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+                {savingGrant ? (isHi ? 'जारी हो रहा है...' : 'Releasing...') : (isHi ? 'अनुदान जारी करें' : 'Release Grant')}
+              </button>
+            </form>
+
+            <div className="lg:col-span-7 space-y-2">
+              {fundEntries.length === 0 ? (
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs text-slate-400">
+                  {isHi ? 'अभी कोई अनुदान प्रविष्टि नहीं है।' : 'No fund ledger entries recorded in this district yet.'}
+                </div>
+              ) : (
+                fundEntries.map((f) => (
+                  <div key={f._id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${f.entryType === 'grant_received' ? 'bg-emerald-500/15 text-emerald-700' : 'bg-rose-500/15 text-rose-700'}`}>
+                          {f.entryType === 'grant_received' ? 'Grant' : 'Spent'}
+                        </span>
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">{f.title}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {[f.village, f.block, f.schemeSource, f.referenceNo].filter(Boolean).join(' · ')}
+                      </p>
+                    </div>
+                    <div className={`text-sm font-black shrink-0 ${f.entryType === 'grant_received' ? 'text-emerald-600' : 'text-rose-600'}`}>
+                      {f.entryType === 'grant_received' ? '+' : '-'}₹{(Number(f.amount) || 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 4: DISTRICT NOTICES */}
       {activeTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <form onSubmit={handlePublishNotice} className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5 h-fit">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-              <Megaphone className="w-4 h-4 text-emerald-600" /> {isHi ? 'ज़िला सूचना प्रकाशित करें' : 'Publish District Notice'}
+              <Megaphone className="w-4 h-4 text-emerald-600" /> {isHi ? 'ज़िला सूचना / कारण बताओ नोटिस' : 'Publish District Notice / Show-Cause'}
             </h2>
+            <select value={noticeType} onChange={(e) => setNoticeType(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold">
+              <option value="notice">{isHi ? 'सामान्य ज़िला सूचना (Notice)' : 'Standard District Notice'}</option>
+              <option value="show_cause">{isHi ? 'कारण बताओ चेतावनी (Show-Cause Warning)' : 'Show-Cause Warning (Slow Panchayat)'}</option>
+            </select>
             <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'सूचना का शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'आधिकारिक ज़िला निर्देश...' : 'Official district directive...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 resize-none" required />
             <input type="text" value={noticeVillage} onChange={(e) => setNoticeVillage(e.target.value)} placeholder={isHi ? 'विशिष्ट गाँव (पूरे ज़िले के लिए खाली छोड़ें)' : 'Specific village (leave empty for whole district)'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800" />
@@ -731,9 +874,12 @@ const DistrictPanel = ({ standalone = false }) => {
               </div>
             ) : (
               notices.map((n) => (
-                <div key={n._id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-start justify-between gap-2">
+                <div key={n._id} className={`rounded-xl border p-3.5 flex items-start justify-between gap-2 ${n.type === 'show_cause' ? 'bg-rose-500/5 border-rose-500/40' : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'}`}>
                   <div>
-                    <h3 className="text-xs font-bold text-slate-900 dark:text-white">{n.title}</h3>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {n.type === 'show_cause' && <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-rose-600 text-white uppercase">Show-Cause</span>}
+                      <h3 className="text-xs font-bold text-slate-900 dark:text-white">{n.title}</h3>
+                    </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.content}</p>
                     <p className="text-[10px] text-slate-400 mt-1">{n.village || (isHi ? `पूरा ${n.district || 'ज़िला'}` : `All of ${n.district || 'District'}`)}</p>
                   </div>

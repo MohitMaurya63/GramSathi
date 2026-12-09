@@ -658,12 +658,23 @@ const PanchayatPanel = ({ standalone = false }) => {
                             </span>
                           )}
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${STATUS_BADGE[c.status] || ''}`}>
-                          {statusLabel(c.status)}
-                        </span>
-                      </div>
+                          {c.reopenCount > 0 && (
+                            <span className="text-[10px] font-extrabold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-full">
+                              {isHi ? `पुनः खोली गई ×${c.reopenCount}` : `Reopened ×${c.reopenCount}`}
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${STATUS_BADGE[c.status] || ''}`}>
+                            {statusLabel(c.status)}
+                          </span>
+                        </div>
 
                       <p className="text-xs text-foreground leading-relaxed">{c.description}</p>
+                      {(c.citizenRating || c.citizenFeedback) && (
+                        <div className="text-[11px] bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 text-amber-800 dark:text-amber-300">
+                          {c.citizenRating && <span className="font-bold mr-2">★ {c.citizenRating}/5</span>}
+                          {c.citizenFeedback && <span>{c.citizenFeedback}</span>}
+                        </div>
+                      )}
 
                       {['panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'].includes(officer?.role) && (
                         <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-border/60">
@@ -772,13 +783,32 @@ const PanchayatPanel = ({ standalone = false }) => {
                   </div>
                 ) : (
                   notices.map((n) => (
-                    <div key={n._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-start justify-between gap-2">
+                    <div key={n._id} className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${n.type === 'show_cause' ? 'border-rose-500/40 bg-rose-500/5' : 'border-border bg-secondary/15'}`}>
                       <div>
-                        <h4 className="text-xs font-bold text-foreground">{n.title}</h4>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {n.type === 'show_cause' && (
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-rose-600 text-white uppercase">
+                              {isHi ? 'कारण बताओ नोटिस' : 'Show-Cause'}
+                            </span>
+                          )}
+                          {n.type === 'circular' && (
+                            <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-600 text-white uppercase">
+                              {n.goNumber ? `GO ${n.goNumber}` : 'Circular'}
+                            </span>
+                          )}
+                          <h4 className="text-xs font-bold text-foreground">{n.title}</h4>
+                        </div>
                         <p className="text-[11px] text-muted-foreground mt-0.5">{n.content}</p>
-                        <span className="text-[10px] text-muted-foreground mt-1 inline-block">
-                          {new Date(n.createdAt).toLocaleDateString('en-IN')}
-                        </span>
+                        <div className="flex items-center gap-3 mt-1">
+                          <span className="text-[10px] text-muted-foreground">
+                            {new Date(n.createdAt).toLocaleDateString('en-IN')}
+                          </span>
+                          {n.attachmentUrl && (
+                            <a href={n.attachmentUrl} target="_blank" rel="noreferrer" className="text-[10px] font-bold text-emerald-600 hover:underline">
+                              📄 {n.attachmentName || 'Download PDF'}
+                            </a>
+                          )}
+                        </div>
                       </div>
                       <button
                         type="button"

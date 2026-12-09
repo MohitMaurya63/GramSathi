@@ -61,4 +61,57 @@ router.delete('/', auth, async (req, res) => {
   }
 });
 
+const multer = require('multer');
+const { CloudinaryStorage } = require('multer-storage-cloudinary');
+
+const isPlaceholder = (val) => !val || /^your_/i.test(String(val).trim());
+const hasCloudinary =
+  !isPlaceholder(process.env.CLOUDINARY_CLOUD_NAME) &&
+  !isPlaceholder(process.env.CLOUDINARY_API_KEY) &&
+  !isPlaceholder(process.env.CLOUDINARY_API_SECRET);
+
+const docStorage = hasCloudinary
+  ? new CloudinaryStorage({
+      cloudinary,
+      params: {
+        folder: 'gramsathi_docs',
+        resource_type: 'auto',
+        allowedFormats: ['pdf'],
+      },
+    })
+  : multer.diskStorage({
+      destination: (_req, _file, cb) => {
+        const dir = path.join(__dirname, '../../uploads');
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        cb(null, dir);
+      },
+      filename: (_req, file, cb) => {
+        cb(null, `go-${Date.now()}-${Math.round(Math.random() * 1e6)}.pdf`);
+      },
+    });
+
+const uploadDoc = multer({
+  storage: docStorage,
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'application/pdf' || /\.pdf$/i.test(file.originalname || '')) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only PDF files are allowed'), false);
+    }
+  },
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+router.post('/document', auth, uploadLimiter, uploadDoc.single('document'), (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: 'No PDF document uploaded' });
+    const url = req.file.path && /^https?:\/\//i.test(req.file.path)
+      ? req.file.path
+      : `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+    res.status(200).json({ url, name: req.file.originalname || 'Circular.pdf' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
 module.exports = router;

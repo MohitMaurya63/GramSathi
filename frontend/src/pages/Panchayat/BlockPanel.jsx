@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Hammer, Users, Megaphone,
-  CheckCircle2, Clock, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet, ClipboardList
+  CheckCircle2, Clock, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet, ClipboardList, ClipboardCheck, Plus
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -41,6 +41,17 @@ const BlockPanel = ({ standalone = true }) => {
   const [works, setWorks] = useState([]);
   const [complaints, setComplaints] = useState([]);
   const [cscApps, setCscApps] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const [inspectionOpen, setInspectionOpen] = useState(false);
+  const [inspectionForm, setInspectionForm] = useState({
+    village: '',
+    inspectionType: 'Vikas Karya',
+    visitDate: new Date().toISOString().split('T')[0],
+    rating: 'Satisfactory',
+    findings: '',
+    actionRequired: '',
+  });
+  const [savingInspection, setSavingInspection] = useState(false);
   const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [notices, setNotices] = useState([]);
   const defaultExpiry = () => {
@@ -59,9 +70,10 @@ const BlockPanel = ({ standalone = true }) => {
   const loadBlock = useCallback(async () => {
     try {
       setLoading(true);
-      const [res, cscRes] = await Promise.all([
+      const [res, cscRes, insRes] = await Promise.all([
         api.get('/complaints/block-overview'),
         api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+        api.get('/complaints/inspections').catch(() => ({ data: { data: [] } })),
       ]);
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
@@ -70,6 +82,7 @@ const BlockPanel = ({ standalone = true }) => {
       setOfficers(res.data?.officers || []);
       setWorks(res.data?.works || []);
       setCscApps(cscRes.data?.data || []);
+      setInspections(insRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
       const r = {};
@@ -146,6 +159,7 @@ const BlockPanel = ({ standalone = true }) => {
     { id: 'complaints', label: isHi ? 'ब्लॉक शिकायतें' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
     { id: 'works', label: isHi ? 'विकास कार्य' : 'Vikas Karya', count: works.length, icon: Hammer },
     { id: 'schemes', label: isHi ? 'योजना / CSC' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
+    { id: 'inspections', label: isHi ? 'फील्ड निरीक्षण' : 'Field Inspections', count: inspections.length, icon: ClipboardCheck },
     { id: 'officers', label: isHi ? 'पंचायत अधिकारी' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ब्लॉक सूचनाएं' : 'Block Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -424,6 +438,147 @@ const BlockPanel = ({ standalone = true }) => {
                       </button>
                     ))}
                   </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'inspections' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                {isHi ? `BDO फील्ड निरीक्षण लॉग (${inspections.length})` : `BDO Field Inspection Visit Log (${inspections.length})`}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                {isHi ? 'ग्राम पंचायतों के औचक निरीक्षण, स्कूल/आंगनवाड़ी व विकास कार्यों की रिपोर्ट दर्ज करें।' : 'Record site visits, school/anganwadi checks, and follow-up actions.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInspectionOpen((v) => !v)}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-700 cursor-pointer shrink-0"
+            >
+              <Plus size={13} /> {isHi ? 'निरीक्षण दर्ज करें' : 'Log Visit'}
+            </button>
+          </div>
+
+          {inspectionOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!inspectionForm.village.trim() || !inspectionForm.findings.trim()) {
+                  return toast.error(isHi ? 'पंचायत और निरीक्षण विवरण आवश्यक है' : 'Panchayat and findings are required');
+                }
+                try {
+                  setSavingInspection(true);
+                  await api.post('/complaints/inspections', inspectionForm);
+                  toast.success(isHi ? 'निरीक्षण रिपोर्ट दर्ज हुई' : 'Inspection visit logged');
+                  setInspectionForm({ village: '', inspectionType: 'Vikas Karya', visitDate: new Date().toISOString().split('T')[0], rating: 'Satisfactory', findings: '', actionRequired: '' });
+                  setInspectionOpen(false);
+                  loadBlock();
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to save inspection');
+                } finally {
+                  setSavingInspection(false);
+                }
+              }}
+              className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-2.5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  required
+                  list="block-panchayat-list"
+                  value={inspectionForm.village}
+                  onChange={(e) => setInspectionForm((p) => ({ ...p, village: e.target.value }))}
+                  placeholder={isHi ? 'ग्राम पंचायत का नाम' : 'Gram Panchayat Name'}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+                <datalist id="block-panchayat-list">
+                  {panchayats.map((p) => <option key={p._id} value={p._id} />)}
+                </datalist>
+                <select
+                  value={inspectionForm.inspectionType}
+                  onChange={(e) => setInspectionForm((p) => ({ ...p, inspectionType: e.target.value }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                >
+                  <option value="Vikas Karya">Vikas Karya</option>
+                  <option value="School / Anganwadi">School / Anganwadi</option>
+                  <option value="Panchayat Bhawan">Panchayat Bhawan</option>
+                  <option value="Sanitation / Water">Sanitation / Water</option>
+                  <option value="PDS / Ration">PDS / Ration</option>
+                  <option value="Other">Other</option>
+                </select>
+                <input
+                  type="date"
+                  value={inspectionForm.visitDate}
+                  onChange={(e) => setInspectionForm((p) => ({ ...p, visitDate: e.target.value }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+                <select
+                  value={inspectionForm.rating}
+                  onChange={(e) => setInspectionForm((p) => ({ ...p, rating: e.target.value }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                >
+                  <option value="Satisfactory">Satisfactory</option>
+                  <option value="Needs Improvement">Needs Improvement</option>
+                  <option value="Critical">Critical</option>
+                </select>
+              </div>
+              <textarea
+                rows={2}
+                required
+                value={inspectionForm.findings}
+                onChange={(e) => setInspectionForm((p) => ({ ...p, findings: e.target.value }))}
+                placeholder={isHi ? 'निरीक्षण में क्या पाया गया (Findings)...' : 'Field observation & findings...'}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+              />
+              <input
+                type="text"
+                value={inspectionForm.actionRequired}
+                onChange={(e) => setInspectionForm((p) => ({ ...p, actionRequired: e.target.value }))}
+                placeholder={isHi ? 'प्रस्तावित कार्यवाही / निर्देश (वैकल्पिक)' : 'Action required / follow-up (optional)'}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+              />
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setInspectionOpen(false)} className="px-3 py-1 rounded-lg border border-border text-xs font-semibold cursor-pointer">
+                  {isHi ? 'रद्द करें' : 'Cancel'}
+                </button>
+                <button type="submit" disabled={savingInspection} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
+                  {savingInspection ? (isHi ? 'सहेज रहे हैं...' : 'Saving...') : (isHi ? 'लॉग सहेजें' : 'Save Inspection')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {inspections.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'अभी कोई निरीक्षण विज़िट दर्ज नहीं है।' : 'No field inspection visits logged yet.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {inspections.map((ins) => (
+                <div key={ins._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs font-bold text-foreground">{ins.village}</span>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">{ins.inspectionType}</span>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        ins.rating === 'Satisfactory' ? 'bg-emerald-500/15 text-emerald-700' :
+                        ins.rating === 'Critical' ? 'bg-rose-500/15 text-rose-700' : 'bg-amber-500/15 text-amber-700'
+                      }`}>{ins.rating}</span>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">{new Date(ins.visitDate).toLocaleDateString('en-IN')}</span>
+                  </div>
+                  <p className="text-xs text-foreground">{ins.findings}</p>
+                  {ins.actionRequired && (
+                    <p className="text-[11px] text-amber-700 dark:text-amber-300 font-semibold">
+                      {isHi ? 'निर्देश:' : 'Action:'} {ins.actionRequired}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

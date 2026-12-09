@@ -20,7 +20,7 @@ const panchayatFundEntrySchema = new mongoose.Schema({
   state: { type: String, trim: true, default: '', index: true },
   district: { type: String, trim: true, default: '', index: true },
   block: { type: String, trim: true, default: '' },
-  village: { type: String, required: true, trim: true, index: true },
+  village: { type: String, trim: true, default: '', index: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 

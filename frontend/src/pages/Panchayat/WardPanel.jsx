@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   ShieldCheck, CheckCircle2, Clock, AlertCircle, ExternalLink, Megaphone, Search, RefreshCw,
-  LayoutDashboard, BarChart3, FileSpreadsheet, Hammer, Plus
+  LayoutDashboard, BarChart3, FileSpreadsheet, Hammer, Plus, ClipboardList
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -36,6 +36,18 @@ const WardPanel = ({ standalone = true }) => {
   const [complaints, setComplaints] = useState([]);
   const [notices, setNotices] = useState([]);
   const [works, setWorks] = useState([]);
+  const [surveys, setSurveys] = useState([]);
+  const [surveyOpen, setSurveyOpen] = useState(false);
+  const [surveyForm, setSurveyForm] = useState({
+    headName: '',
+    mobile: '',
+    familyMembers: 4,
+    rationCardType: 'PHH',
+    schemes: ['PM Awas'],
+    eligibilityStatus: 'Eligible',
+    remarks: '',
+  });
+  const [savingSurvey, setSavingSurvey] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [verifyRemarks, setVerifyRemarks] = useState({});
@@ -58,8 +70,12 @@ const WardPanel = ({ standalone = true }) => {
       setComplaints(list);
       setNotices(res.data?.notices || []);
       if (off?.village) {
-        const wRes = await api.get(`/complaints/works?village=${encodeURIComponent(off.village)}`).catch(() => ({ data: { data: [] } }));
+        const [wRes, sRes] = await Promise.all([
+          api.get(`/complaints/works?village=${encodeURIComponent(off.village)}`).catch(() => ({ data: { data: [] } })),
+          api.get('/complaints/ward-surveys').catch(() => ({ data: { data: [] } })),
+        ]);
         setWorks(wRes.data?.data || []);
+        setSurveys(sRes.data?.data || []);
       }
       const r = {};
       list.forEach((c) => { r[c._id] = c.wardVerification?.remark || ''; });
@@ -106,6 +122,7 @@ const WardPanel = ({ standalone = true }) => {
     { id: 'dashboard', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
     { id: 'complaints', label: isHi ? 'शिकायत सत्यापन' : 'Ground Verification', count: stats.total, icon: ShieldCheck },
     { id: 'works', label: isHi ? 'वार्ड विकास कार्य' : 'Vikas Karya', count: works.length, icon: Hammer },
+    { id: 'surveys', label: isHi ? 'लाभार्थी सर्वे' : 'Beneficiary Survey', count: surveys.length, icon: ClipboardList },
     { id: 'notices', label: isHi ? 'पंचायत सूचनाएं' : 'Panchayat Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
     { id: 'reports', label: isHi ? 'रिपोर्ट' : 'Reports', count: null, icon: FileSpreadsheet },
@@ -410,6 +427,185 @@ const WardPanel = ({ standalone = true }) => {
                   </div>
                 );
               })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'surveys' && (
+        <div className="bg-card rounded-xl border border-border p-3 shadow-xs space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                {isHi ? `वार्ड परिवार / लाभार्थी सर्वे (${surveys.length})` : `Ward Household & Beneficiary Survey (${surveys.length})`}
+              </h3>
+              <p className="text-[11px] text-muted-foreground">
+                {isHi ? 'PM आवास, पेंशन, राशन कार्ड व आयुष्मान पात्रता सर्वे रिकॉर्ड करें।' : 'Log household eligibility for PM Awas, Pension, Ration Card & Ayushman.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSurveyOpen((v) => !v)}
+              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 hover:bg-emerald-700 cursor-pointer shrink-0"
+            >
+              <Plus size={13} /> {isHi ? 'नया सर्वे जोड़ें' : 'Add Household'}
+            </button>
+          </div>
+
+          {surveyOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!surveyForm.headName.trim()) return toast.error(isHi ? 'मुखिया का नाम लिखें' : 'Head of household name required');
+                try {
+                  setSavingSurvey(true);
+                  await api.post('/complaints/ward-surveys', surveyForm);
+                  toast.success(isHi ? 'परिवार सर्वे दर्ज हुआ' : 'Household survey saved');
+                  setSurveyForm({ headName: '', mobile: '', familyMembers: 4, rationCardType: 'PHH', schemes: ['PM Awas'], eligibilityStatus: 'Eligible', remarks: '' });
+                  setSurveyOpen(false);
+                  loadWard();
+                } catch (err) {
+                  toast.error(err.response?.data?.message || 'Failed to save survey');
+                } finally {
+                  setSavingSurvey(false);
+                }
+              }}
+              className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 space-y-2.5"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={surveyForm.headName}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, headName: e.target.value }))}
+                  placeholder={isHi ? 'परिवार के मुखिया का नाम' : 'Head of Household Name'}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+                <input
+                  type="text"
+                  value={surveyForm.mobile}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, mobile: e.target.value }))}
+                  placeholder={isHi ? 'मोबाइल नंबर' : 'Mobile Number'}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={surveyForm.familyMembers}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, familyMembers: Number(e.target.value) || 1 }))}
+                  placeholder={isHi ? 'सदस्य संख्या' : 'Family Members'}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+                <select
+                  value={surveyForm.rationCardType}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, rationCardType: e.target.value }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                >
+                  <option value="AAY">AAY (Antyodaya)</option>
+                  <option value="PHH">PHH (Patra Grihasthi)</option>
+                  <option value="APL">APL</option>
+                  <option value="None">No Ration Card</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {['PM Awas', 'Old Age Pension', 'Widow Pension', 'Kisan Samman', 'Ayushman Card', 'Shauchalay'].map((sc) => {
+                  const active = surveyForm.schemes.includes(sc);
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setSurveyForm((p) => ({
+                        ...p,
+                        schemes: active ? p.schemes.filter((x) => x !== sc) : [...p.schemes, sc],
+                      }))}
+                      className={`px-2 py-1 rounded-md text-[11px] font-bold border cursor-pointer ${
+                        active ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-muted-foreground border-border'
+                      }`}
+                    >
+                      {sc}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select
+                  value={surveyForm.eligibilityStatus}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, eligibilityStatus: e.target.value }))}
+                  className="px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                >
+                  <option value="Eligible">Eligible</option>
+                  <option value="Enrolled">Enrolled</option>
+                  <option value="Pending Verification">Pending Verification</option>
+                  <option value="Not Eligible">Not Eligible</option>
+                </select>
+                <input
+                  type="text"
+                  value={surveyForm.remarks}
+                  onChange={(e) => setSurveyForm((p) => ({ ...p, remarks: e.target.value }))}
+                  placeholder={isHi ? 'टिप्पणी (जैसे कच्चा मकान / बीपीएल)' : 'Remarks (e.g. Kutcha house)'}
+                  className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-background border border-border text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setSurveyOpen(false)} className="px-3 py-1 rounded-lg border border-border text-xs font-semibold cursor-pointer">
+                  {isHi ? 'रद्द करें' : 'Cancel'}
+                </button>
+                <button type="submit" disabled={savingSurvey} className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">
+                  {savingSurvey ? (isHi ? 'सहेज रहे हैं...' : 'Saving...') : (isHi ? 'सर्वे सहेजें' : 'Save Survey')}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {surveys.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border">
+              {isHi ? 'अभी कोई परिवार सर्वे दर्ज नहीं है।' : 'No household surveys logged yet.'}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {surveys.map((sv) => (
+                <div key={sv._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold text-foreground">{sv.headName}</span>
+                      {sv.wardNumber && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">{sv.wardNumber}</span>}
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-700 dark:text-sky-300">
+                        {sv.rationCardType} · {sv.familyMembers} {isHi ? 'सदस्य' : 'members'}
+                      </span>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                        sv.eligibilityStatus === 'Enrolled' ? 'bg-emerald-500/15 text-emerald-700' :
+                        sv.eligibilityStatus === 'Eligible' ? 'bg-amber-500/15 text-amber-700' : 'bg-secondary text-muted-foreground'
+                      }`}>
+                        {sv.eligibilityStatus}
+                      </span>
+                    </div>
+                    {sv.schemes?.length > 0 && (
+                      <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-medium">{sv.schemes.join(' · ')}</p>
+                    )}
+                    {sv.remarks && <p className="text-[11px] text-muted-foreground">{sv.remarks}</p>}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <select
+                      value={sv.eligibilityStatus}
+                      onChange={async (e) => {
+                        try {
+                          await api.put(`/complaints/ward-surveys/${sv._id}`, { eligibilityStatus: e.target.value });
+                          toast.success(isHi ? 'स्थिति अपडेट हुई' : 'Status updated');
+                          loadWard();
+                        } catch {
+                          toast.error('Failed to update');
+                        }
+                      }}
+                      className="px-2 py-1 rounded-lg bg-background border border-border text-[11px] font-semibold"
+                    >
+                      <option value="Eligible">Eligible</option>
+                      <option value="Enrolled">Enrolled</option>
+                      <option value="Pending Verification">Pending Verification</option>
+                      <option value="Not Eligible">Not Eligible</option>
+                    </select>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

@@ -3,7 +3,10 @@ const mongoose = require('mongoose');
 const AnnouncementSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
   content: { type: String, required: true, trim: true },
-  type: { type: String, enum: ['notice', 'announcement', 'public_info'], default: 'announcement', index: true },
+  type: { type: String, enum: ['notice', 'announcement', 'public_info', 'circular', 'show_cause'], default: 'announcement', index: true },
+  goNumber: { type: String, trim: true, default: '' },
+  attachmentUrl: { type: String, trim: true, default: '' },
+  attachmentName: { type: String, trim: true, default: '' },
   state: { type: String, trim: true, default: '', index: true },
   district: { type: String, trim: true, default: '', index: true },
   block: { type: String, trim: true, default: '' },
