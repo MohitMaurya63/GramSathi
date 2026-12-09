@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone, CheckCircle2,
   Clock, AlertCircle, Search, MapPin, RefreshCw, UserPlus, Send, Trash2, ExternalLink,
-  BarChart3, LayoutDashboard, FileSpreadsheet, Hammer
+  BarChart3, LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -50,6 +50,8 @@ const DistrictPanel = ({ standalone = false }) => {
   const [remarks, setRemarks] = useState({});
   const [updatingId, setUpdatingId] = useState(null);
   const [works, setWorks] = useState([]);
+  const [blocks, setBlocks] = useState([]);
+  const [cscApps, setCscApps] = useState([]);
   const [updatingWorkId, setUpdatingWorkId] = useState(null);
 
   // Assign Officer Form
@@ -79,13 +81,18 @@ const DistrictPanel = ({ standalone = false }) => {
       if (escalatedOnly) params.set('escalated', 'true');
       else if (statusFilter !== 'all') params.set('status', statusFilter);
       if (searchQuery.trim()) params.set('q', searchQuery.trim());
-      const res = await api.get(`/complaints/district-overview?${params.toString()}`);
+      const [res, cscRes] = await Promise.all([
+        api.get(`/complaints/district-overview?${params.toString()}`),
+        api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+      ]);
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
       setPanchayats(res.data?.panchayats || []);
+      setBlocks(res.data?.blocks || []);
       setOfficers(res.data?.officers || []);
       setWorks(res.data?.works || []);
+      setCscApps(cscRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
       setNotices(res.data?.notices || []);
@@ -192,6 +199,7 @@ const DistrictPanel = ({ standalone = false }) => {
     { id: 'panchayats', label: isHi ? 'ग्राम पंचायतें' : 'Panchayats', count: stats.panchayatCount || 0, icon: Building2 },
     { id: 'complaints', label: isHi ? 'शिकायत निगरानी' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
     { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
+    { id: 'schemes', label: isHi ? 'योजना / CSC' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
     { id: 'officers', label: isHi ? 'अधिकारी टीम' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ज़िला सूचनाएं' : 'Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -273,9 +281,34 @@ const DistrictPanel = ({ standalone = false }) => {
         </div>
       )}
 
-      {/* TAB 1: GRAM PANCHAYATS TABLE */}
+      {/* TAB 1: GRAM PANCHAYATS TABLE + BLOCK RANKING */}
       {activeTab === 'panchayats' && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <div className="space-y-3">
+          {blocks.length > 0 && (
+            <div className="bg-card rounded-xl border border-border p-3.5 shadow-xs space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                {isHi ? 'ब्लॉक-वार (BDO) प्रदर्शन सारांश' : 'Block-Wise Performance Summary'}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {blocks.map((b) => {
+                  const pct = b.total > 0 ? Math.round(((b.resolved || 0) / b.total) * 100) : 0;
+                  return (
+                    <div key={b._id} className="p-2.5 rounded-lg bg-background/60 border border-border/70 space-y-1">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-foreground truncate">{b._id || (isHi ? 'सामान्य ब्लॉक' : 'General Block')}</span>
+                        <span className="text-emerald-600">{pct}%</span>
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">{b.resolved || 0}/{b.total || 0} {isHi ? 'हल' : 'resolved'} · {b.submitted || 0} {isHi ? 'लंबित' : 'pending'}</div>
+                      <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
+                        <div className="h-full bg-emerald-600 rounded-full" style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
           <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">{isHi ? 'आपके ज़िले की ग्राम पंचायतें' : 'Gram Panchayats in Your District'}</h2>
             <p className="text-[11px] text-slate-500">{isHi ? 'शिकायतें देखने के लिए किसी भी ग्राम पंचायत पर क्लिक करें' : 'Click any Gram Panchayat to inspect its complaints'}</p>
@@ -318,6 +351,7 @@ const DistrictPanel = ({ standalone = false }) => {
                 )}
               </tbody>
             </table>
+          </div>
           </div>
         </div>
       )}
@@ -576,6 +610,30 @@ const DistrictPanel = ({ standalone = false }) => {
           </div>
         );
       })()}
+
+      {/* TAB 3C: DISTRICT SCHEMES / CSC APPLICATIONS */}
+      {activeTab === 'schemes' && (
+        <div className="bg-card rounded-xl border border-border p-3.5 space-y-2.5 shadow-xs">
+          <div className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+            {isHi ? `ज़िला योजना / CSC आवेदन (${cscApps.length})` : `District Schemes & CSC Applications (${cscApps.length})`}
+          </div>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई आवेदन दर्ज नहीं है।' : 'No CSC / scheme applications logged in this district yet.'}</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {cscApps.map((app) => (
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || app.block || '—'}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* TAB 4: DISTRICT NOTICES */}
       {activeTab === 'notices' && (

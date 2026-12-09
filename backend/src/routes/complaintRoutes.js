@@ -100,12 +100,14 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
     baseScope.state = exactRx(officer.state);
   }
 
-  const [complaints, total, submitted, inProgress, resolved, districts, officers, notices] = await Promise.all([
-    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100),
+  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, districts, officers, notices, works] = await Promise.all([
+    PanchayatComplaint.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'In Progress' }),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Resolved' }),
+    PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted', createdAt: { $lte: sevenDaysAgo } }),
     PanchayatComplaint.aggregate([
       { $match: baseScope },
       {
@@ -127,7 +129,13 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
       isActive: true,
       ...(officer.role === 'state_admin' ? { state: exactRx(officer.state) } : {}),
     }).sort({ createdAt: -1 }).limit(30),
+    PanchayatWork.find(baseScope).sort({ createdAt: -1 }).limit(100).lean(),
   ]);
+
+  const complaints = complaintsRaw.map((c) => ({
+    ...c,
+    isEscalated: c.status === 'Submitted' && new Date(c.createdAt) <= sevenDaysAgo,
+  }));
 
   res.status(200).json({
     officer,
@@ -137,6 +145,7 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
       submitted,
       inProgress,
       resolved,
+      escalated: escalatedCount,
       districtCount: districts.length,
       officerCount: officers.length,
     },
@@ -144,6 +153,7 @@ router.get('/state-overview', auth, authorize('state_admin', 'admin', 'super_adm
     officers,
     data: complaints,
     notices,
+    works,
   });
 }));
 
@@ -283,7 +293,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
     ...(officer.role === 'district_admin' ? { district: exactRx(officer.district) } : {}),
   };
 
-  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, officers, notices, works] = await Promise.all([
+  const [complaintsRaw, total, submitted, inProgress, resolved, escalatedCount, panchayats, blocks, officers, notices, works] = await Promise.all([
     PanchayatComplaint.find(query).populate('resolvedBy', 'name role').sort({ createdAt: -1 }).limit(100).lean(),
     PanchayatComplaint.countDocuments(baseScope),
     PanchayatComplaint.countDocuments({ ...baseScope, status: 'Submitted' }),
@@ -295,6 +305,19 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
       {
         $group: {
           _id: '$village',
+          total: { $sum: 1 },
+          submitted: { $sum: { $cond: [{ $eq: ['$status', 'Submitted'] }, 1, 0] } },
+          inProgress: { $sum: { $cond: [{ $eq: ['$status', 'In Progress'] }, 1, 0] } },
+          resolved: { $sum: { $cond: [{ $eq: ['$status', 'Resolved'] }, 1, 0] } },
+        },
+      },
+      { $sort: { total: -1 } },
+    ]),
+    PanchayatComplaint.aggregate([
+      { $match: baseScope },
+      {
+        $group: {
+          _id: { $ifNull: ['$block', 'General / HQ'] },
           total: { $sum: 1 },
           submitted: { $sum: { $cond: [{ $eq: ['$status', 'Submitted'] }, 1, 0] } },
           inProgress: { $sum: { $cond: [{ $eq: ['$status', 'In Progress'] }, 1, 0] } },
@@ -326,6 +349,7 @@ router.get('/district-overview', auth, authorize('district_admin', 'admin', 'sup
       officerCount: officers.length,
     },
     panchayats,
+    blocks,
     officers,
     data: complaints,
     notices,
@@ -611,8 +635,8 @@ router.delete('/:id', auth, authorize('panchayat_admin', 'district_admin', 'admi
 // 7. ASSIGN PANCHAYAT OFFICERS / SACHIV / 5 WARD MEMBERS
 // ==========================================
 
-router.post('/assign-member', auth, authorize('panchayat_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { email, role, village, district, state, wardNumber } = req.body;
+router.post('/assign-member', auth, authorize('panchayat_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const { email, role, village, block, district, state, wardNumber } = req.body;
   if (!email || !role) {
     return res.status(400).json({ message: 'User email and role are required' });
   }
@@ -620,9 +644,10 @@ router.post('/assign-member', auth, authorize('panchayat_admin', 'district_admin
   const actor = await User.findById(req.userData.userId).select('role state district block village').lean();
   const allowedByActor = {
     panchayat_admin: ['sachiv', 'ward_member'],
-    district_admin: ['panchayat_admin', 'sachiv', 'ward_member'],
-    admin: ['district_admin', 'panchayat_admin', 'sachiv', 'ward_member'],
-    super_admin: ['district_admin', 'panchayat_admin', 'sachiv', 'ward_member'],
+    district_admin: ['block_admin', 'panchayat_admin', 'sachiv', 'ward_member'],
+    state_admin: ['district_admin', 'block_admin'],
+    admin: ['district_admin', 'block_admin', 'panchayat_admin', 'sachiv', 'ward_member'],
+    super_admin: ['district_admin', 'block_admin', 'panchayat_admin', 'sachiv', 'ward_member'],
   };
 
   if (!(allowedByActor[actor.role] || []).includes(role)) {
@@ -645,10 +670,18 @@ router.post('/assign-member', auth, authorize('panchayat_admin', 'district_admin
     if (!actor.district) return res.status(400).json({ message: 'Your District is not set yet' });
     targetUser.state = actor.state || targetUser.state;
     targetUser.district = actor.district;
+    if (block) targetUser.block = block.trim();
+    if (village) targetUser.village = village.trim();
+  } else if (actor.role === 'state_admin') {
+    if (!actor.state) return res.status(400).json({ message: 'Your State is not set yet' });
+    targetUser.state = actor.state;
+    if (district) targetUser.district = district.trim();
+    if (block) targetUser.block = block.trim();
     if (village) targetUser.village = village.trim();
   } else {
     if (state) targetUser.state = state.trim();
     if (district) targetUser.district = district.trim();
+    if (block) targetUser.block = block.trim();
     if (village) targetUser.village = village.trim();
   }
 
@@ -1034,8 +1067,8 @@ router.put('/meta', auth, authorize('panchayat_admin', 'sachiv', 'district_admin
 // 7. CSC APPLICATIONS & KRISHI CROP QUERIES
 // ==========================================
 
-router.get('/csc-applications', auth, authorize('csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const user = await User.findById(req.userData.userId).select('role village block district').lean();
+router.get('/csc-applications', auth, authorize('csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userData.userId).select('role village block district state').lean();
   const query = { logType: 'csc_application' };
   if (user?.role === 'csc_operator') query.createdBy = req.userData.userId;
   else if (user?.role === 'panchayat_admin' && user.village) query.village = exactRx(user.village);
@@ -1044,6 +1077,7 @@ router.get('/csc-applications', auth, authorize('csc_operator', 'panchayat_admin
     if (user.district) query.district = exactRx(user.district);
   }
   else if (user?.role === 'district_admin' && user.district) query.district = exactRx(user.district);
+  else if (user?.role === 'state_admin' && user.state) query.state = exactRx(user.state);
   const data = await CitizenServiceLog.find(query).sort({ createdAt: -1 }).limit(100).lean();
   res.status(200).json({ data });
 }));

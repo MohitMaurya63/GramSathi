@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Landmark, Building2, Users, MessageSquareWarning, Megaphone,
   CheckCircle2, Clock, AlertCircle, Send, Trash2, MapPin, RefreshCw, BarChart3,
-  LayoutDashboard, FileSpreadsheet
+  LayoutDashboard, FileSpreadsheet, Hammer, ClipboardList, UserPlus
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -35,24 +35,53 @@ const StatePanel = ({ standalone = true }) => {
   const [officer, setOfficer] = useState(null);
   const [needsAssignment, setNeedsAssignment] = useState(false);
   const [stats, setStats] = useState({});
+  const defaultExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  };
   const [districts, setDistricts] = useState([]);
   const [officers, setOfficers] = useState([]);
   const [complaints, setComplaints] = useState([]);
+  const [works, setWorks] = useState([]);
+  const [cscApps, setCscApps] = useState([]);
   const [notices, setNotices] = useState([]);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
+
+  // Complaint actions & overdue filter
+  const [escalatedOnly, setEscalatedOnly] = useState(false);
+  const [remarks, setRemarks] = useState({});
+  const [updatingId, setUpdatingId] = useState(null);
+
+  // Appoint District / Block Officer form
+  const [assignEmail, setAssignEmail] = useState('');
+  const [assignRole, setAssignRole] = useState('district_admin');
+  const [assignDistrict, setAssignDistrict] = useState('');
+  const [assignBlock, setAssignBlock] = useState('');
+  const [assigning, setAssigning] = useState(false);
 
   const loadState = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/complaints/state-overview');
+      const [res, cscRes] = await Promise.all([
+        api.get('/complaints/state-overview'),
+        api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+      ]);
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
       setDistricts(res.data?.districts || []);
       setOfficers(res.data?.officers || []);
-      setComplaints(res.data?.data || []);
+      setWorks(res.data?.works || []);
+      setCscApps(cscRes.data?.data || []);
+      const list = res.data?.data || [];
+      setComplaints(list);
+      const r = {};
+      list.forEach((c) => { r[c._id] = c.officerRemark || ''; });
+      setRemarks(r);
       setNotices(res.data?.notices || []);
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'राज्य पैनल लोड नहीं हो सका' : 'Failed to load State Panel'));
@@ -66,19 +95,60 @@ const StatePanel = ({ standalone = true }) => {
     loadState();
   }, [loadState, isHi]);
 
+  const handleStatusUpdate = async (id, nextStatus) => {
+    try {
+      setUpdatingId(id);
+      await api.put(`/complaints/${id}/status`, { status: nextStatus, officerRemark: remarks[id] || '' });
+      toast.success(isHi ? `राज्य निर्देश व स्थिति "${statusLabel(nextStatus)}" अपडेट हुई` : `Updated to ${nextStatus}`);
+      loadState();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'अपडेट विफल' : 'Update failed'));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleAssignOfficer = async (e) => {
+    e.preventDefault();
+    if (!assignEmail.trim() || !assignDistrict.trim()) {
+      toast.error(isHi ? 'ईमेल और ज़िले का नाम आवश्यक है' : 'Email and district name are required');
+      return;
+    }
+    try {
+      setAssigning(true);
+      await api.post('/complaints/assign-member', {
+        email: assignEmail.trim(),
+        role: assignRole,
+        district: assignDistrict.trim(),
+        block: assignRole === 'block_admin' ? assignBlock.trim() : '',
+      });
+      toast.success(isHi ? 'अधिकारी सफलतापूर्वक नियुक्त किया गया' : 'Officer appointed successfully');
+      setAssignEmail('');
+      setAssignDistrict('');
+      setAssignBlock('');
+      loadState();
+    } catch (err) {
+      toast.error(err.response?.data?.message || (isHi ? 'नियुक्ति विफल' : 'Assignment failed'));
+    } finally {
+      setAssigning(false);
+    }
+  };
+
   const handlePublishNotice = async (e) => {
     e.preventDefault();
-    if (!noticeTitle.trim() || !noticeContent.trim()) return;
+    if (!noticeTitle.trim() || !noticeContent.trim() || !noticeExpiry) return;
     try {
       setPublishing(true);
       await api.post('/complaints/notices', {
         title: noticeTitle.trim(),
         content: noticeContent.trim(),
         state: officer?.state || '',
+        expiryDate: noticeExpiry,
       });
       toast.success(isHi ? 'राज्य सूचना प्रकाशित हुई!' : 'State notice published!');
       setNoticeTitle('');
       setNoticeContent('');
+      setNoticeExpiry(defaultExpiry());
       loadState();
     } catch (err) {
       toast.error(err.response?.data?.message || (isHi ? 'प्रकाशन विफल रहा' : 'Publish failed'));
@@ -91,6 +161,8 @@ const StatePanel = ({ standalone = true }) => {
     { id: 'dashboard', label: isHi ? 'डैशबोर्ड' : 'Dashboard', count: null, icon: LayoutDashboard },
     { id: 'districts', label: isHi ? 'ज़िला निगरानी' : 'Districts', count: stats.districtCount || 0, icon: Landmark },
     { id: 'complaints', label: isHi ? 'राज्य शिकायतें' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
+    { id: 'works', label: isHi ? 'विकास कार्य व बजट' : 'Vikas Karya', count: works.length, icon: Hammer },
+    { id: 'schemes', label: isHi ? 'योजना / CSC आवेदन' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
     { id: 'officers', label: isHi ? 'अधिकारी नेटवर्क' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'राज्य निर्देश' : 'State Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -208,33 +280,168 @@ const StatePanel = ({ standalone = true }) => {
         </div>
       )}
 
-      {activeTab === 'complaints' && (
-        <div className="bg-card rounded-xl border border-border p-3 space-y-2 shadow-xs">
-          {complaints.length === 0 ? (
-            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई शिकायत नहीं मिली।' : 'No complaints found.'}</div>
-          ) : complaints.map((c) => (
-            <div key={c._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-xs font-bold text-foreground">{c.ticketId} · {c.category} ({c.district || c.village})</div>
-                <div className="text-[11px] text-muted-foreground">{c.description}</div>
-              </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary">{statusLabel(c.status)}</span>
+      {activeTab === 'complaints' && (() => {
+        const visibleComplaints = escalatedOnly ? complaints.filter((c) => c.isEscalated) : complaints;
+        return (
+          <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/60">
+              <span className="text-xs font-extrabold uppercase text-foreground">
+                {isHi ? `राज्य शिकायत निवारण (${visibleComplaints.length})` : `State Grievances (${visibleComplaints.length})`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEscalatedOnly((v) => !v)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  escalatedOnly
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-background text-rose-600 border-rose-200 dark:border-rose-800 hover:bg-rose-50'
+                }`}
+              >
+                {isHi ? `अतिदेय 7d+ (${stats.escalated || 0})` : `Overdue 7d+ (${stats.escalated || 0})`}
+              </button>
             </div>
-          ))}
+            {visibleComplaints.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई शिकायत नहीं मिली।' : 'No complaints found.'}</div>
+            ) : visibleComplaints.map((c) => (
+              <div key={c._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-foreground">
+                      {c.ticketId} · {c.category} ({c.district || c.village})
+                      {c.isEscalated && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[9px] font-extrabold uppercase">7d+</span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{c.description}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary shrink-0">{statusLabel(c.status)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
+                  <input
+                    type="text"
+                    value={remarks[c._id] || ''}
+                    onChange={(e) => setRemarks((prev) => ({ ...prev, [c._id]: e.target.value }))}
+                    placeholder={isHi ? 'DM / ज़िले को राज्य निर्देश लिखें...' : 'Directive to DM / state remark...'}
+                    className="flex-1 min-w-[180px] px-2.5 py-1 text-xs rounded-lg border border-border bg-background"
+                  />
+                  {['Submitted', 'In Progress', 'Resolved'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={updatingId === c._id || c.status === st}
+                      onClick={() => handleStatusUpdate(c._id, st)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        c.status === st
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-background text-foreground border-border hover:border-emerald-500'
+                      }`}
+                    >
+                      {statusLabel(st)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+
+      {activeTab === 'works' && (() => {
+        const totalBudget = works.reduce((acc, w) => acc + (Number(w.budget) || 0), 0);
+        const completedWorks = works.filter((w) => w.status === 'Completed' || Number(w.progress) >= 100).length;
+        return (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'राज्य विकास कार्य' : 'State Works'}</div>
+                <div className="text-lg font-black text-foreground">{works.length}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'कुल स्वीकृत बजट' : 'Sanctioned Funds'}</div>
+                <div className="text-lg font-black text-emerald-600">₹{totalBudget.toLocaleString('en-IN')}</div>
+              </div>
+              <div className="bg-card rounded-xl border border-border p-3 col-span-2 sm:col-span-1">
+                <div className="text-[10px] font-bold text-muted-foreground uppercase">{isHi ? 'पूर्ण कार्य' : 'Completed'}</div>
+                <div className="text-lg font-black text-sky-600">{completedWorks} / {works.length}</div>
+              </div>
+            </div>
+            {works.length === 0 ? (
+              <div className="bg-card p-6 rounded-xl border border-border text-center text-xs text-muted-foreground">{isHi ? 'कोई विकास कार्य दर्ज नहीं।' : 'No state development works yet.'}</div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {works.slice(0, 30).map((w) => (
+                  <div key={w._id} className="bg-card p-3 rounded-xl border border-border space-y-1.5">
+                    <div className="flex justify-between text-xs font-bold text-foreground gap-2">
+                      <span className="truncate">{w.title}</span>
+                      <span className="text-emerald-600 shrink-0">₹{Number(w.budget || 0).toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">{w.district} · {w.village} · {w.progress || 0}% ({w.status})</div>
+                    <div className="w-full h-1.5 bg-secondary rounded-full overflow-hidden">
+                      <div className="h-full bg-emerald-600" style={{ width: `${w.progress || 0}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      {activeTab === 'schemes' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2 shadow-xs">
+          <div className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+            {isHi ? `राज्य योजना व CSC आवेदन ट्रैकर (${cscApps.length})` : `State Schemes & CSC Adoption Tracker (${cscApps.length})`}
+          </div>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई आवेदन दर्ज नहीं।' : 'No scheme/CSC applications logged yet.'}</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {cscApps.map((app) => (
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {[app.village, app.district].filter(Boolean).join(', ')}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {activeTab === 'officers' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          {officers.length === 0 ? (
-            <div className="col-span-full bg-card p-6 rounded-xl border border-border text-center text-xs text-muted-foreground">{isHi ? 'कोई अधिकारी नहीं।' : 'No officers assigned.'}</div>
-          ) : officers.map((o) => (
-            <div key={o._id} className="bg-card p-2.5 rounded-xl border border-border">
-              <div className="text-xs font-bold text-foreground">{o.name || o.email}</div>
-              <div className="text-[10px] font-extrabold text-emerald-600 uppercase">{roleLabel(o.role)}</div>
-              <div className="text-[11px] text-muted-foreground">{[o.village, o.block, o.district].filter(Boolean).join(', ')}</div>
-            </div>
-          ))}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <form onSubmit={handleAssignOfficer} className="lg:col-span-4 bg-card rounded-xl border border-border p-3 space-y-2 h-fit">
+            <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+              <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+              {isHi ? 'ज़िला / ब्लॉक अधिकारी नियुक्त करें' : 'Appoint District / Block Officer'}
+            </h3>
+            <input type="email" value={assignEmail} onChange={(e) => setAssignEmail(e.target.value)} placeholder={isHi ? 'पंजीकृत ईमेल' : 'Registered user email'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            <select value={assignRole} onChange={(e) => setAssignRole(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background">
+              <option value="district_admin">{isHi ? 'ज़िला अधिकारी (DM/DPRO)' : 'District Officer'}</option>
+              <option value="block_admin">{isHi ? 'ब्लॉक अधिकारी (BDO)' : 'Block Officer (BDO)'}</option>
+            </select>
+            <input type="text" value={assignDistrict} onChange={(e) => setAssignDistrict(e.target.value)} placeholder={isHi ? 'ज़िले का नाम (जैसे: Gonda)' : 'District name (e.g. Gonda)'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            {assignRole === 'block_admin' && (
+              <input type="text" value={assignBlock} onChange={(e) => setAssignBlock(e.target.value)} placeholder={isHi ? 'ब्लॉक का नाम' : 'Block name'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" />
+            )}
+            <button type="submit" disabled={assigning} className="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">
+              {assigning ? (isHi ? 'नियुक्त हो रहा...' : 'Appointing...') : (isHi ? 'अधिकारी नियुक्त करें' : 'Appoint Officer')}
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 h-fit">
+            {officers.length === 0 ? (
+              <div className="col-span-full bg-card p-6 rounded-xl border border-border text-center text-xs text-muted-foreground">{isHi ? 'कोई अधिकारी नहीं।' : 'No officers assigned.'}</div>
+            ) : officers.map((o) => (
+              <div key={o._id} className="bg-card p-2.5 rounded-xl border border-border">
+                <div className="text-xs font-bold text-foreground">{o.name || o.email}</div>
+                <div className="text-[10px] font-extrabold text-emerald-600 uppercase">{roleLabel(o.role)}</div>
+                <div className="text-[11px] text-muted-foreground">{[o.village, o.block, o.district].filter(Boolean).join(', ')}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -244,6 +451,10 @@ const StatePanel = ({ standalone = true }) => {
             <h3 className="text-xs font-extrabold uppercase text-foreground">{isHi ? 'राज्य निर्देश जारी करें' : 'Publish State Notice'}</h3>
             <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक' : 'Notice title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
             <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'विवरण लिखें...' : 'Official directive...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            <div>
+              <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
+              <input type="date" value={noticeExpiry} min={new Date().toISOString().split('T')[0]} onChange={(e) => setNoticeExpiry(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+            </div>
             <button type="submit" disabled={publishing} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
               <Send className="w-3.5 h-3.5" /> {publishing ? (isHi ? 'जारी हो रहा...' : 'Publishing...') : (isHi ? 'प्रकाशित करें' : 'Publish')}
             </button>

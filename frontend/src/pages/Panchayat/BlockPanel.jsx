@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Building2, MessageSquareWarning, Hammer, Users, Megaphone,
-  CheckCircle2, Clock, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet
+  CheckCircle2, Clock, Send, Trash2, RefreshCw, BarChart3, LayoutDashboard, FileSpreadsheet, ClipboardList
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -40,6 +40,8 @@ const BlockPanel = ({ standalone = true }) => {
   const [officers, setOfficers] = useState([]);
   const [works, setWorks] = useState([]);
   const [complaints, setComplaints] = useState([]);
+  const [cscApps, setCscApps] = useState([]);
+  const [escalatedOnly, setEscalatedOnly] = useState(false);
   const [notices, setNotices] = useState([]);
   const defaultExpiry = () => {
     const d = new Date();
@@ -57,13 +59,17 @@ const BlockPanel = ({ standalone = true }) => {
   const loadBlock = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await api.get('/complaints/block-overview');
+      const [res, cscRes] = await Promise.all([
+        api.get('/complaints/block-overview'),
+        api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+      ]);
       setOfficer(res.data?.officer || null);
       setNeedsAssignment(Boolean(res.data?.needsAssignment));
       setStats(res.data?.stats || {});
       setPanchayats(res.data?.panchayats || []);
       setOfficers(res.data?.officers || []);
       setWorks(res.data?.works || []);
+      setCscApps(cscRes.data?.data || []);
       const list = res.data?.data || [];
       setComplaints(list);
       const r = {};
@@ -139,6 +145,7 @@ const BlockPanel = ({ standalone = true }) => {
     { id: 'panchayats', label: isHi ? 'ग्राम पंचायतें' : 'Panchayats', count: stats.panchayatCount || 0, icon: Building2 },
     { id: 'complaints', label: isHi ? 'ब्लॉक शिकायतें' : 'Complaints', count: stats.total || 0, icon: MessageSquareWarning },
     { id: 'works', label: isHi ? 'विकास कार्य' : 'Vikas Karya', count: works.length, icon: Hammer },
+    { id: 'schemes', label: isHi ? 'योजना / CSC' : 'Schemes / CSC', count: cscApps.length, icon: ClipboardList },
     { id: 'officers', label: isHi ? 'पंचायत अधिकारी' : 'Officers', count: stats.officerCount || 0, icon: Users },
     { id: 'notices', label: isHi ? 'ब्लॉक सूचनाएं' : 'Block Notices', count: notices.length, icon: Megaphone },
     { id: 'analytics', label: isHi ? 'विश्लेषण' : 'Analytics', count: null, icon: BarChart3 },
@@ -256,47 +263,77 @@ const BlockPanel = ({ standalone = true }) => {
         </div>
       )}
 
-      {activeTab === 'complaints' && (
-        <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
-          {complaints.length === 0 ? (
-            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई शिकायत नहीं।' : 'No complaints.'}</div>
-          ) : complaints.map((c) => (
-            <div key={c._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-bold text-foreground">{c.ticketId} · {c.village} · {c.category}</div>
-                  <div className="text-[11px] text-muted-foreground mt-0.5">{c.description}</div>
-                </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary shrink-0">{statusLabel(c.status)}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
-                <input
-                  type="text"
-                  value={remarks[c._id] || ''}
-                  onChange={(e) => setRemarks((prev) => ({ ...prev, [c._id]: e.target.value }))}
-                  placeholder={isHi ? 'BDO अधिकारी टिप्पणी लिखें...' : 'Write BDO remark / action note...'}
-                  className="flex-1 min-w-[180px] px-2.5 py-1 text-xs rounded-lg border border-border bg-background"
-                />
-                {['Submitted', 'In Progress', 'Resolved'].map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    disabled={updatingId === c._id || c.status === st}
-                    onClick={() => handleStatusUpdate(c._id, st)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
-                      c.status === st
-                        ? 'bg-emerald-600 text-white border-emerald-600'
-                        : 'bg-background text-foreground border-border hover:border-emerald-500'
-                    }`}
-                  >
-                    {statusLabel(st)}
-                  </button>
-                ))}
-              </div>
+      {activeTab === 'complaints' && (() => {
+        const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const withAge = complaints.map((c) => ({
+          ...c,
+          isOverdue: c.status === 'Submitted' && new Date(c.createdAt).getTime() <= sevenDaysAgoMs,
+        }));
+        const overdueCount = withAge.filter((c) => c.isOverdue).length;
+        const visibleComplaints = escalatedOnly ? withAge.filter((c) => c.isOverdue) : withAge;
+        return (
+          <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/60">
+              <span className="text-xs font-extrabold uppercase text-foreground">
+                {isHi ? `ब्लॉक शिकायतें (${visibleComplaints.length})` : `Block Complaints (${visibleComplaints.length})`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setEscalatedOnly((v) => !v)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                  escalatedOnly
+                    ? 'bg-rose-600 text-white border-rose-600'
+                    : 'bg-background text-rose-600 border-rose-200 dark:border-rose-800 hover:bg-rose-50'
+                }`}
+              >
+                {isHi ? `अतिदेय 7d+ (${overdueCount})` : `Overdue 7d+ (${overdueCount})`}
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+            {visibleComplaints.length === 0 ? (
+              <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई शिकायत नहीं।' : 'No complaints.'}</div>
+            ) : visibleComplaints.map((c) => (
+              <div key={c._id} className="p-3 rounded-xl border border-border bg-secondary/15 space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-foreground">
+                      {c.ticketId} · {c.village} · {c.category}
+                      {c.isOverdue && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 text-[9px] font-extrabold uppercase">7d+</span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground mt-0.5">{c.description}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary shrink-0">{statusLabel(c.status)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border/60">
+                  <input
+                    type="text"
+                    value={remarks[c._id] || ''}
+                    onChange={(e) => setRemarks((prev) => ({ ...prev, [c._id]: e.target.value }))}
+                    placeholder={isHi ? 'BDO अधिकारी टिप्पणी लिखें...' : 'Write BDO remark / action note...'}
+                    className="flex-1 min-w-[180px] px-2.5 py-1 text-xs rounded-lg border border-border bg-background"
+                  />
+                  {['Submitted', 'In Progress', 'Resolved'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={updatingId === c._id || c.status === st}
+                      onClick={() => handleStatusUpdate(c._id, st)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                        c.status === st
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-background text-foreground border-border hover:border-emerald-500'
+                      }`}
+                    >
+                      {statusLabel(st)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
 
       {activeTab === 'works' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -343,6 +380,29 @@ const BlockPanel = ({ standalone = true }) => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {activeTab === 'schemes' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2 shadow-xs">
+          <div className="text-xs font-extrabold uppercase text-foreground border-b border-border/60 pb-2">
+            {isHi ? `ब्लॉक योजना / CSC आवेदन (${cscApps.length})` : `Block Schemes & CSC Applications (${cscApps.length})`}
+          </div>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'अभी कोई आवेदन दर्ज नहीं है।' : 'No CSC / scheme applications in this block yet.'}</div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {cscApps.map((app) => (
+                <div key={app._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-foreground truncate">{app.schemeOrCrop}</div>
+                    <div className="text-[11px] text-muted-foreground truncate">{app.citizenName} · {app.village || '—'}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 shrink-0">{app.status}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
