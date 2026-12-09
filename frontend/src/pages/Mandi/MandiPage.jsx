@@ -10,6 +10,7 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import { toast } from 'react-hot-toast';
 import { useLocationContext } from '../../context/LocationContext';
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 
 const GOVT_MSP_INR_QTL = {
   wheat: 2425,
@@ -456,6 +457,40 @@ const MandiPage = () => {
           </span>
         </div>
       )}
+
+      {/* Mandi Rate vs Govt MSP Comparison Chart */}
+      {!loading && !error && sortedRecords.length > 0 && (() => {
+        const chartData = sortedRecords.slice(0, 8).map((item) => ({
+          name: `${(item.cropName || '').slice(0, 12)} (${(item.marketName || '').slice(0, 8)})`,
+          modal: Number(item.modalPrice) || 0,
+          msp: getMspForCrop(item.cropName) || 0,
+        }));
+        return (
+          <div className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+                {isHi ? 'मंडी भाव बनाम सरकारी MSP तुलना (₹/क्विंटल)' : 'Mandi Modal Rate vs Govt MSP Comparison (₹/Qtl)'}
+              </h3>
+              <span className="text-[10px] text-muted-foreground font-semibold">
+                {isHi ? `शीर्ष ${chartData.length} मंडियाँ` : `Top ${chartData.length} Mandis`}
+              </span>
+            </div>
+            <div className="w-full h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 6, right: 10, left: -12, bottom: 0 }}>
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
+                  <YAxis tick={{ fontSize: 10 }} />
+                  <Tooltip />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar dataKey="modal" name={isHi ? 'मंडी भाव (₹)' : 'Mandi Rate (₹)'} fill="#059669" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="msp" name={isHi ? 'सरकारी MSP (₹)' : 'Govt MSP (₹)'} fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Live Mandi Rates Table */}
       <div className="bg-card rounded-2xl border border-border shadow-xs overflow-hidden">

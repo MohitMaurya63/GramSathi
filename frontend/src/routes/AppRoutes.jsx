@@ -40,6 +40,7 @@ const VillageDirectory = lazy(() => import('../pages/Home/VillageDirectory'));
 const SOSHistory = lazy(() => import('../pages/Emergency/SOSHistory'));
 const KisanTools = lazy(() => import('../pages/Home/KisanTools'));
 const PanchayatHub = lazy(() => import('../pages/Home/PanchayatHub'));
+const VerifyCertificate = lazy(() => import('../pages/Home/VerifyCertificate'));
 const PanchayatPanel = lazy(() => import('../pages/Panchayat/PanchayatPanel'));
 const DistrictPanel = lazy(() => import('../pages/Panchayat/DistrictPanel'));
 const BlockPanel = lazy(() => import('../pages/Panchayat/BlockPanel'));
@@ -138,6 +139,7 @@ const AppRoutes = () => {
           <Route path="village-directory" element={<VillageDirectory />} />
           <Route path="kisan-tools" element={<KisanTools />} />
           <Route path="panchayat" element={<PanchayatHub />} />
+          <Route path="verify-certificate/:id" element={<VerifyCertificate />} />
 
           <Route element={<ProtectedRoute />}>
             <Route path="profile" element={<Profile />} />

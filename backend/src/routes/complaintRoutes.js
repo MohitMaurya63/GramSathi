@@ -121,6 +121,24 @@ router.get('/', optionalAuth, asyncHandler(async (req, res) => {
   });
 }));
 
+// GET /api/complaints/track?ticketId=GS-2026-1001&mobile=... — Direct public ticket lookup
+router.get('/track', asyncHandler(async (req, res) => {
+  const { ticketId, mobile } = req.query;
+  if (!ticketId || !String(ticketId).trim()) {
+    return res.status(400).json({ message: 'Ticket ID is required' });
+  }
+  const query = { ticketId: exactRx(String(ticketId).trim()) };
+  if (mobile && String(mobile).trim()) {
+    query.reporterMobile = new RegExp(escapeRegex(String(mobile).trim().slice(-10)) + '$');
+  }
+  const c = await PanchayatComplaint.findOne(query)
+    .populate('resolvedBy', 'name role')
+    .select('ticketId category state district block village wardNumber description status officerRemark resolvedBy resolvedAt citizenRating citizenFeedback reopenCount createdAt updatedAt')
+    .lean();
+  if (!c) return res.status(404).json({ message: 'No complaint found matching this Ticket ID' });
+  res.status(200).json({ data: c });
+}));
+
 // ==========================================
 // 1B. STATE LEVEL OVERVIEW (state_admin / admin / super_admin)
 // ==========================================
@@ -959,7 +977,7 @@ router.get('/works', asyncHandler(async (req, res) => {
 }));
 
 router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
-  const { title, category, description, budget, progress, status, village, block, district, state, wardNumber, startDate, expectedEndDate, photos, imageUrl } = req.body;
+  const { title, category, description, budget, progress, status, village, block, district, state, wardNumber, gps, startDate, expectedEndDate, photos, imageUrl } = req.body;
   if (!title) return res.status(400).json({ message: 'Work title is required' });
 
   const officer = await User.findById(req.userData.userId).select('role state district block village').lean();
@@ -1001,6 +1019,9 @@ router.post('/works', auth, authorize('panchayat_admin', 'sachiv', 'district_adm
     block: targetBlock,
     village: targetVillage,
     wardNumber: (wardNumber || '').trim(),
+    ...(gps && Number.isFinite(Number(gps.lat)) && Number.isFinite(Number(gps.lng))
+      ? { gps: { lat: Number(gps.lat), lng: Number(gps.lng) } }
+      : {}),
     startDate: startDate ? new Date(startDate) : undefined,
     expectedEndDate: expectedEndDate ? new Date(expectedEndDate) : undefined,
     createdBy: req.userData.userId,
@@ -1202,6 +1223,14 @@ router.put('/meta', auth, authorize('panchayat_admin', 'sachiv', 'district_admin
 // ==========================================
 // 7. CSC APPLICATIONS & KRISHI CROP QUERIES
 // ==========================================
+
+router.get('/verify-certificate/:id', asyncHandler(async (req, res) => {
+  const doc = await CitizenServiceLog.findById(req.params.id)
+    .select('logType citizenName schemeOrCrop status village block district state expertReply createdAt updatedAt')
+    .lean();
+  if (!doc) return res.status(404).json({ message: 'Certificate record not found' });
+  res.status(200).json({ data: doc });
+}));
 
 router.get('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'lekhpal', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const user = await User.findById(req.userData.userId).select('role village block district state').lean();

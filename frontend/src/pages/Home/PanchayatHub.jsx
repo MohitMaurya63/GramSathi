@@ -103,6 +103,8 @@ const PanchayatHub = () => {
   const [detectingGps, setDetectingGps] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [trackQuery, setTrackQuery] = useState('');
+  const [trackedTicket, setTrackedTicket] = useState(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
 
   useEffect(() => {
@@ -595,10 +597,31 @@ const PanchayatHub = () => {
                     type="text"
                     placeholder={isHi ? 'टिकट ID या वार्ड खोजें...' : 'Search ticket ID or ward...'}
                     value={trackQuery}
-                    onChange={(e) => setTrackQuery(e.target.value)}
+                    onChange={(e) => { setTrackQuery(e.target.value); if (!e.target.value.trim()) setTrackedTicket(null); }}
                     className="w-full pl-8 pr-2.5 py-1 bg-background border border-border rounded-lg text-xs text-foreground focus:outline-none"
                   />
                 </div>
+                {trackQuery.trim() && (
+                  <button
+                    type="button"
+                    disabled={trackingLoading}
+                    onClick={async () => {
+                      try {
+                        setTrackingLoading(true);
+                        const { data } = await api.get(`/complaints/track?ticketId=${encodeURIComponent(trackQuery.trim())}`);
+                        setTrackedTicket(data?.data || null);
+                      } catch (err) {
+                        setTrackedTicket(null);
+                        toast.error(err.response?.data?.message || (isHi ? 'टिकट नहीं मिला' : 'Ticket not found'));
+                      } finally {
+                        setTrackingLoading(false);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+                  >
+                    {trackingLoading ? '...' : (isHi ? 'ट्रैक' : 'Track')}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setComplaintModalOpen(true)}
@@ -609,6 +632,27 @@ const PanchayatHub = () => {
                 </button>
               </div>
             </div>
+
+            {trackedTicket && (
+              <div className="p-3 rounded-xl border border-sky-500/40 bg-sky-500/5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-foreground">
+                    <span className="font-mono text-sky-700 dark:text-sky-300 mr-2">{trackedTicket.ticketId}</span>
+                    {trackedTicket.category} · {[trackedTicket.village, trackedTicket.district].filter(Boolean).join(', ')}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-600 text-white">{trackedTicket.status}</span>
+                    <button type="button" onClick={() => setTrackedTicket(null)} className="text-xs text-muted-foreground hover:text-foreground cursor-pointer">×</button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{trackedTicket.description}</p>
+                {trackedTicket.officerRemark && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                    {isHi ? 'अधिकारी टिप्पणी:' : 'Officer Remark:'} {trackedTicket.officerRemark}
+                  </p>
+                )}
+              </div>
+            )}
 
             {filteredComplaints.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-10 text-muted-foreground bg-secondary/20 rounded-xl border border-dashed border-border space-y-2">
@@ -1104,14 +1148,21 @@ const PanchayatHub = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          const w = window.open('', '_blank', 'width=720,height=640');
+                          const verifyUrl = `${window.location.origin}/verify-certificate/${app._id}`;
+                          const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(verifyUrl)}`;
+                          const w = window.open('', '_blank', 'width=720,height=680');
                           if (!w) return;
                           w.document.write(`
                             <html><head><title>GramSathi Receipt - ${app.schemeOrCrop}</title>
-                            <style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border:1px solid #ddd;font-size:13px}.badge{display:inline-block;padding:4px 10px;border-radius:4px;background:#e6f4ea;color:#137333;font-weight:bold;font-size:12px}</style></head>
+                            <style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border:1px solid #ddd;font-size:13px}.badge{display:inline-block;padding:4px 10px;border-radius:4px;background:#e6f4ea;color:#137333;font-weight:bold;font-size:12px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px}</style></head>
                             <body>
-                              <h1>GramSathi Digital Gram Panchayat — Application Receipt</h1>
-                              <p style="font-size:12px;color:#555">Reference ID: ${(app._id || '').slice(-8).toUpperCase()} | Date: ${new Date(app.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
+                              <div class="top">
+                                <div>
+                                  <h1>GramSathi Digital Gram Panchayat — Certificate / Receipt</h1>
+                                  <p style="font-size:12px;color:#555">Reference ID: ${(app._id || '').slice(-8).toUpperCase()} | Date: ${new Date(app.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
+                                </div>
+                                <img src="${qrUrl}" alt="QR Verify" style="width:96px;height:96px;border:1px solid #ddd;padding:4px" />
+                              </div>
                               <table>
                                 <tr><td><strong>Applicant</strong></td><td>${app.citizenName || user?.name || 'Citizen'}</td></tr>
                                 <tr><td><strong>Village / District</strong></td><td>${[app.village || village, app.district || activeDistrict].filter(Boolean).join(', ')}</td></tr>
@@ -1120,7 +1171,7 @@ const PanchayatHub = () => {
                                 <tr><td><strong>Details</strong></td><td>${app.details || '—'}</td></tr>
                                 ${app.expertReply ? `<tr><td><strong>Officer Remark</strong></td><td>${app.expertReply}</td></tr>` : ''}
                               </table>
-                              <p style="margin-top:24px;font-size:11px;color:#666">Generated via GramSathi Portal. Verify status online at /panchayat?tab=certificates</p>
+                              <p style="margin-top:20px;font-size:11px;color:#666">Scan QR or visit <strong>${verifyUrl}</strong> to verify authenticity online.</p>
                               <script>window.print();</script>
                             </body></html>
                           `);
@@ -1128,8 +1179,14 @@ const PanchayatHub = () => {
                         }}
                         className="px-2 py-0.5 rounded border border-border bg-card hover:bg-secondary text-[10px] font-bold text-foreground cursor-pointer"
                       >
-                        🖨 {isHi ? 'रसीद प्रिंट' : 'Print Receipt'}
+                        🖨 {isHi ? 'QR रसीद' : 'QR Receipt'}
                       </button>
+                      <Link
+                        to={`/verify-certificate/${app._id}`}
+                        className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] font-bold hover:underline"
+                      >
+                        ✓ {isHi ? 'सत्यापित लिंक' : 'Verify'}
+                      </Link>
                     </div>
                   </div>
                 ))}
@@ -1397,6 +1454,16 @@ const PanchayatHub = () => {
                   <h3 className="text-sm font-black text-foreground">{selectedWork.title}</h3>
                   <p className="text-[11px] text-muted-foreground">
                     {selectedWork.village}{selectedWork.wardNumber ? ` · ${selectedWork.wardNumber}` : ''}{selectedWork.district ? `, ${selectedWork.district}` : ''}
+                    {selectedWork.gps?.lat && selectedWork.gps?.lng && (
+                      <a
+                        href={`https://maps.google.com/?q=${selectedWork.gps.lat},${selectedWork.gps.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-2 text-emerald-600 font-bold hover:underline"
+                      >
+                        📍 {isHi ? 'मैप पर देखें' : 'View on Map'}
+                      </a>
+                    )}
                   </p>
                 </div>
                 <button type="button" onClick={() => setSelectedWork(null)} className="p-1 rounded-lg hover:bg-secondary cursor-pointer">

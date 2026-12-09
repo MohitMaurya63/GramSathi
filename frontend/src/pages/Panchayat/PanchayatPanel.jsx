@@ -104,6 +104,7 @@ const PanchayatPanel = ({ standalone = false }) => {
   const [workProgress, setWorkProgress] = useState('25');
   const [workWard, setWorkWard] = useState('Ward 1');
   const [workDesc, setWorkDesc] = useState('');
+  const [workGps, setWorkGps] = useState(null);
   const [workPhotos, setWorkPhotos] = useState([]);
   const [uploadingWorkPhotos, setUploadingWorkPhotos] = useState(false);
   const [savingWork, setSavingWork] = useState(false);
@@ -379,11 +380,13 @@ const PanchayatPanel = ({ standalone = false }) => {
         description: workDesc.trim(),
         photos: workPhotos,
         imageUrl: workPhotos[0] || '',
+        ...(workGps ? { gps: workGps } : {}),
       });
       toast.success(isHi ? 'विकास कार्य जोड़ा गया!' : 'Vikas Karya added!');
       setWorkTitle('');
       setWorkBudget('');
       setWorkDesc('');
+      setWorkGps(null);
       setWorkPhotos([]);
       loadPanel();
     } catch (err) {
@@ -916,6 +919,24 @@ const PanchayatPanel = ({ standalone = false }) => {
                         ))}
                       </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!navigator.geolocation) return toast.error('GPS not supported');
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => {
+                            setWorkGps({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+                            toast.success(isHi ? 'कार्य स्थल GPS टैग हुआ!' : 'Site GPS tagged!');
+                          },
+                          () => toast.error('Location permission denied')
+                        );
+                      }}
+                      className={`w-full py-1 rounded-lg border text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                        workGps ? 'border-emerald-500 bg-emerald-500/10 text-emerald-700' : 'border-border bg-background text-muted-foreground'
+                      }`}
+                    >
+                      <MapPin className="w-3 h-3" /> {workGps ? `✓ GPS (${workGps.lat.toFixed(4)}, ${workGps.lng.toFixed(4)})` : (isHi ? 'कार्य स्थल GPS टैग करें' : 'Geo-Tag Work GPS')}
+                    </button>
                   </div>
                   <button
                     type="submit"
