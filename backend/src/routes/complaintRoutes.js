@@ -1190,11 +1190,12 @@ router.put('/meta', auth, authorize('panchayat_admin', 'sachiv', 'district_admin
 // 7. CSC APPLICATIONS & KRISHI CROP QUERIES
 // ==========================================
 
-router.get('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.get('/csc-applications', auth, authorize('user', 'csc_operator', 'panchayat_admin', 'lekhpal', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const user = await User.findById(req.userData.userId).select('role village block district state').lean();
   const query = { logType: 'csc_application' };
   if (user?.role === 'user' || user?.role === 'csc_operator') query.createdBy = req.userData.userId;
-  else if (user?.role === 'panchayat_admin' && user.village) query.village = exactRx(user.village);
+  else if (['panchayat_admin', 'lekhpal'].includes(user?.role) && user.village) query.village = exactRx(user.village);
+  else if (user?.role === 'lekhpal' && user.district) query.district = exactRx(user.district);
   else if (user?.role === 'block_admin' && user.block) {
     query.block = exactRx(user.block);
     if (user.district) query.district = exactRx(user.district);
@@ -1230,7 +1231,7 @@ router.post('/csc-applications', auth, authorize('user', 'csc_operator', 'pancha
   res.status(201).json({ data: doc, message: 'Application submitted successfully' });
 }));
 
-router.put('/csc-applications/:id', auth, authorize('csc_operator', 'panchayat_admin', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
+router.put('/csc-applications/:id', auth, authorize('csc_operator', 'panchayat_admin', 'lekhpal', 'block_admin', 'district_admin', 'state_admin', 'admin', 'super_admin'), asyncHandler(async (req, res) => {
   const { status, expertReply } = req.body;
   const filter = { _id: req.params.id, logType: 'csc_application' };
   if (req.userData.role === 'csc_operator') filter.createdBy = req.userData.userId;

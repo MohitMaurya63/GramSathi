@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import {
   FileText, ShieldCheck, Sprout, HeartPulse, Megaphone, Send,
   Bookmark, ExternalLink, AlertTriangle, CheckCircle2, ClipboardList,
-  LayoutDashboard, BarChart3, FileSpreadsheet, RefreshCw
+  LayoutDashboard, BarChart3, FileSpreadsheet, RefreshCw, Printer
 } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import api from '../../api/axios';
@@ -64,17 +64,28 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
   const [appDetails, setAppDetails] = useState('');
   const [savingApp, setSavingApp] = useState(false);
 
+  const defaultExpiry = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    return d.toISOString().split('T')[0];
+  };
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeContent, setNoticeContent] = useState('');
+  const [noticeExpiry, setNoticeExpiry] = useState(defaultExpiry);
   const [publishing, setPublishing] = useState(false);
+  const [certNotes, setCertNotes] = useState({});
 
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
       if (roleKey === 'lekhpal') {
-        const res = await api.get('/complaints/my-panchayat').catch(() => ({ data: {} }));
+        const [res, aRes] = await Promise.all([
+          api.get('/complaints/my-panchayat').catch(() => ({ data: {} })),
+          api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
+        ]);
         setComplaints(res.data?.data || []);
         setNotices(res.data?.notices || []);
+        setCscApps(aRes.data?.data || []);
       } else if (roleKey === 'csc_operator') {
         const [aRes, sRes, nRes] = await Promise.all([
           api.get('/complaints/csc-applications').catch(() => ({ data: { data: [] } })),
@@ -146,9 +157,12 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
     }
   };
 
-  const handleUpdateCscStatus = async (id, status) => {
+  const handleUpdateCscStatus = async (id, status, expertReply) => {
     try {
-      await api.put(`/complaints/csc-applications/${id}`, { status });
+      await api.put(`/complaints/csc-applications/${id}`, {
+        status,
+        ...(expertReply !== undefined ? { expertReply } : {}),
+      });
       toast.success(isHi ? `स्थिति "${status}" अपडेट हुई` : `Status updated to ${status}`);
       loadData();
     } catch {
@@ -173,7 +187,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
 
   const handlePublishAdvisory = async (e) => {
     e.preventDefault();
-    if (!noticeTitle.trim() || !noticeContent.trim()) return;
+    if (!noticeTitle.trim() || !noticeContent.trim() || !noticeExpiry) return;
     try {
       setPublishing(true);
       await api.post('/complaints/notices', {
@@ -182,10 +196,12 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         village: user?.village || '',
         district: user?.district || '',
         state: user?.state || '',
+        expiryDate: noticeExpiry,
       });
       toast.success(isHi ? 'सूचना / सलाह प्रकाशित हुई!' : 'Advisory published!');
       setNoticeTitle('');
       setNoticeContent('');
+      setNoticeExpiry(defaultExpiry());
       loadData();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Publish failed');
@@ -203,6 +219,7 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
       ? [
           dashboardTab,
           { id: 'primary', label: isHi ? 'राजस्व व भूमि जांच' : 'Revenue Verification', count: complaints.length, icon: FileText },
+          { id: 'certificates', label: isHi ? 'प्रमाण-पत्र जांच' : 'Certificate Verification', count: cscApps.length, icon: ClipboardList },
           { id: 'notices', label: isHi ? 'पंचायत सूचनाएं' : 'Notices', count: notices.length, icon: Megaphone },
           analyticsTab,
           reportsTab,
@@ -531,6 +548,48 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         </div>
       )}
 
+      {/* LEKHPAL: CERTIFICATE / NIWAS / INCOME FIELD VERIFICATION */}
+      {roleKey === 'lekhpal' && activeTab === 'certificates' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-emerald-600" />
+            {isHi ? `निवास / आय / जाति / परिवार नकल सत्यापन (${cscApps.length})` : `Citizen Certificate Field Verification (${cscApps.length})`}
+          </h3>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई आवेदन लंबित नहीं है।' : 'No applications pending verification.'}</div>
+          ) : cscApps.map((a) => (
+            <div key={a._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+              <div className="flex justify-between items-center text-xs font-bold gap-2">
+                <span>{a.schemeOrCrop} — {a.citizenName} {a.citizenMobile ? `(${a.citizenMobile})` : ''}</span>
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
+              </div>
+              {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              <div className="flex flex-wrap gap-2 items-center">
+                <input
+                  type="text"
+                  value={certNotes[a._id] ?? a.expertReply ?? ''}
+                  onChange={(e) => setCertNotes((p) => ({ ...p, [a._id]: e.target.value }))}
+                  placeholder={isHi ? 'लेखपाल जांच रिपोर्ट / टिप्पणी...' : 'Lekhpal field verification report...'}
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background"
+                />
+                {['In Review', 'Approved', 'Rejected'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleUpdateCscStatus(a._id, st, certNotes[a._id] ?? a.expertReply ?? '')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                      a.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* CSC OPERATOR: APPLICATION TRACKER */}
       {roleKey === 'csc_operator' && activeTab === 'primary' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
@@ -554,17 +613,51 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
                 <div>
                   <div className="text-xs font-bold text-foreground">{a.citizenName} · <span className="text-emerald-600">{a.schemeOrCrop}</span></div>
                   <div className="text-[11px] text-muted-foreground">{a.citizenMobile || '—'} {a.details ? `· ${a.details}` : ''}</div>
+                  {a.expertReply && (
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold mt-0.5">
+                      {isHi ? 'अधिकारी रिपोर्ट:' : 'Officer Note:'} {a.expertReply}
+                    </div>
+                  )}
                 </div>
-                <select
-                  value={a.status}
-                  onChange={(e) => handleUpdateCscStatus(a._id, e.target.value)}
-                  className="px-2 py-1 text-[11px] font-bold rounded-lg border border-border bg-background cursor-pointer"
-                >
-                  <option value="Submitted">Submitted</option>
-                  <option value="In Review">In Review</option>
-                  <option value="Approved">Approved</option>
-                  <option value="Rejected">Rejected</option>
-                </select>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const w = window.open('', '_blank', 'width=720,height=640');
+                      if (!w) return;
+                      w.document.write(`
+                        <html><head><title>CSC Receipt - ${a.schemeOrCrop}</title>
+                        <style>body{font-family:Arial,sans-serif;padding:32px;color:#111}table{width:100%;border-collapse:collapse;margin-top:16px}td{padding:8px;border:1px solid #ddd;font-size:13px}</style></head>
+                        <body>
+                          <h1 style="font-size:18px;margin:0">GramSathi CSC — Application Acknowledgement</h1>
+                          <p style="font-size:12px;color:#555">Ref ID: ${(a._id || '').slice(-8).toUpperCase()} | Date: ${new Date(a.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
+                          <table>
+                            <tr><td><strong>Applicant</strong></td><td>${a.citizenName} (${a.citizenMobile || '—'})</td></tr>
+                            <tr><td><strong>Service / Scheme</strong></td><td>${a.schemeOrCrop}</td></tr>
+                            <tr><td><strong>Status</strong></td><td>${a.status}</td></tr>
+                            <tr><td><strong>Details</strong></td><td>${a.details || '—'}</td></tr>
+                            ${a.expertReply ? `<tr><td><strong>Officer Note</strong></td><td>${a.expertReply}</td></tr>` : ''}
+                          </table>
+                          <script>window.print();</script>
+                        </body></html>
+                      `);
+                      w.document.close();
+                    }}
+                    className="px-2 py-1 rounded-lg border border-border bg-background text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Printer className="w-3 h-3" /> {isHi ? 'रसीद' : 'Receipt'}
+                  </button>
+                  <select
+                    value={a.status}
+                    onChange={(e) => handleUpdateCscStatus(a._id, e.target.value)}
+                    className="px-2 py-1 text-[11px] font-bold rounded-lg border border-border bg-background cursor-pointer"
+                  >
+                    <option value="Submitted">Submitted</option>
+                    <option value="In Review">In Review</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Rejected">Rejected</option>
+                  </select>
+                </div>
               </div>
             ))}
           </div>
@@ -640,6 +733,48 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
         </div>
       )}
 
+      {/* LEKHPAL: CERTIFICATE / NIWAS / INCOME FIELD VERIFICATION */}
+      {roleKey === 'lekhpal' && activeTab === 'certificates' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-emerald-600" />
+            {isHi ? `निवास / आय / जाति / परिवार नकल सत्यापन (${cscApps.length})` : `Citizen Certificate Field Verification (${cscApps.length})`}
+          </h3>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई आवेदन लंबित नहीं है।' : 'No applications pending verification.'}</div>
+          ) : cscApps.map((a) => (
+            <div key={a._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+              <div className="flex justify-between items-center text-xs font-bold gap-2">
+                <span>{a.schemeOrCrop} — {a.citizenName} {a.citizenMobile ? `(${a.citizenMobile})` : ''}</span>
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
+              </div>
+              {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              <div className="flex flex-wrap gap-2 items-center">
+                <input
+                  type="text"
+                  value={certNotes[a._id] ?? a.expertReply ?? ''}
+                  onChange={(e) => setCertNotes((p) => ({ ...p, [a._id]: e.target.value }))}
+                  placeholder={isHi ? 'लेखपाल जांच रिपोर्ट / टिप्पणी...' : 'Lekhpal field verification report...'}
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background"
+                />
+                {['In Review', 'Approved', 'Rejected'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleUpdateCscStatus(a._id, st, certNotes[a._id] ?? a.expertReply ?? '')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                      a.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* ADVISORIES / NOTICES */}
       {activeTab === 'notices' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5">
@@ -652,6 +787,10 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
               </h3>
               <input type="text" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} placeholder={isHi ? 'शीर्षक लिखें' : 'Title'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
               <textarea rows={3} value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder={isHi ? 'पूरी जानकारी लिखें...' : 'Details...'} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+              <div>
+                <label className="block text-[10px] font-bold text-muted-foreground mb-1">{isHi ? 'समाप्ति तिथि *' : 'Expiry Date *'}</label>
+                <input type="date" value={noticeExpiry} min={new Date().toISOString().split('T')[0]} onChange={(e) => setNoticeExpiry(e.target.value)} className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background" required />
+              </div>
               <button type="submit" disabled={publishing} className="w-full py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1 cursor-pointer">
                 <Send className="w-3.5 h-3.5" /> {publishing ? (isHi ? 'जारी हो रहा...' : 'Publishing...') : (isHi ? 'प्रकाशित करें' : 'Publish')}
               </button>
@@ -692,6 +831,48 @@ const SpecialistConsole = ({ roleKey = 'lekhpal', standalone = true }) => {
             <div key={s._id} className="p-2.5 rounded-xl border border-rose-500/30 bg-rose-500/5 text-xs">
               <div className="font-bold text-rose-700 dark:text-rose-300">{s.emergencyType || 'Medical SOS'} · {s.status}</div>
               <div className="text-[11px] text-muted-foreground">{s.address || s.village}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* LEKHPAL: CERTIFICATE / NIWAS / INCOME FIELD VERIFICATION */}
+      {roleKey === 'lekhpal' && activeTab === 'certificates' && (
+        <div className="bg-card rounded-xl border border-border p-3 space-y-2.5 shadow-xs">
+          <h3 className="text-xs font-extrabold uppercase text-foreground flex items-center gap-1.5">
+            <ClipboardList className="w-4 h-4 text-emerald-600" />
+            {isHi ? `निवास / आय / जाति / परिवार नकल सत्यापन (${cscApps.length})` : `Citizen Certificate Field Verification (${cscApps.length})`}
+          </h3>
+          {cscApps.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground">{isHi ? 'कोई आवेदन लंबित नहीं है।' : 'No applications pending verification.'}</div>
+          ) : cscApps.map((a) => (
+            <div key={a._id} className="p-2.5 rounded-xl border border-border bg-secondary/15 space-y-2">
+              <div className="flex justify-between items-center text-xs font-bold gap-2">
+                <span>{a.schemeOrCrop} — {a.citizenName} {a.citizenMobile ? `(${a.citizenMobile})` : ''}</span>
+                <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 text-[10px] shrink-0">{a.status}</span>
+              </div>
+              {a.details && <p className="text-[11px] text-muted-foreground">{a.details}</p>}
+              <div className="flex flex-wrap gap-2 items-center">
+                <input
+                  type="text"
+                  value={certNotes[a._id] ?? a.expertReply ?? ''}
+                  onChange={(e) => setCertNotes((p) => ({ ...p, [a._id]: e.target.value }))}
+                  placeholder={isHi ? 'लेखपाल जांच रिपोर्ट / टिप्पणी...' : 'Lekhpal field verification report...'}
+                  className="flex-1 min-w-[160px] px-2.5 py-1.5 text-xs rounded-lg border border-border bg-background"
+                />
+                {['In Review', 'Approved', 'Rejected'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleUpdateCscStatus(a._id, st, certNotes[a._id] ?? a.expertReply ?? '')}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                      a.status === st ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-background text-foreground border-border'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
         </div>
