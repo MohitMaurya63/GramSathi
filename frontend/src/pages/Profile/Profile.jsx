@@ -542,9 +542,13 @@ const Profile = () => {
     'panchayat_admin',
     'sachiv',
     'ward_member',
+    'lekhpal',
+    'csc_operator',
+    'krishi_expert',
+    'health_worker',
   ].includes(userRole);
   const showWardInput = ['user', 'provider'].includes(userRole);
-  const showGpsButton = !isPlatformAdmin && !['state_admin', 'district_admin'].includes(userRole);
+  const showGpsButton = !isPlatformAdmin && !isLockedOfficerJurisdiction;
 
   const jurisdictionSummary = (() => {
     if (isPlatformAdmin) return isHi ? 'संपूर्ण प्लेटफ़ॉर्म (सभी राज्य व जिले)' : 'Platform-Wide (All States & Districts)';
