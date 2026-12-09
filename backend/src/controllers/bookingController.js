@@ -426,3 +426,39 @@ exports.addBookingMessage = asyncHandler(async (req, res) => {
 
   res.status(201).json({ data: msg, messages: booking.messages });
 });
+
+exports.updateBookingLocation = asyncHandler(async (req, res) => {
+  const lat = Number(req.body.lat);
+  const lng = Number(req.body.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return res.status(400).json({ message: 'Valid lat and lng are required' });
+  }
+  const booking = await Booking.findById(req.params.id);
+  if (!booking) return res.status(404).json({ message: 'Booking not found' });
+
+  let providerOwner;
+  if (booking.serviceType === 'Tractor') providerOwner = (await Tractor.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'JCB') providerOwner = (await JCB.findById(booking.providerId))?.owner;
+  else if (booking.serviceType === 'Labour') providerOwner = (await Labour.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Electrician') providerOwner = (await Electrician.findById(booking.providerId))?.user;
+  else if (booking.serviceType === 'Plumber') providerOwner = (await Plumber.findById(booking.providerId))?.user;
+
+  if (!providerOwner || req.userData.userId !== providerOwner.toString()) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+
+  booking.providerStartLocation = { type: 'Point', coordinates: [lng, lat] };
+  await booking.save();
+
+  const io = req.app?.get?.('io');
+  if (io && booking.user) {
+    io.to(String(booking.user)).emit('booking_location', {
+      bookingId: booking._id,
+      lat,
+      lng,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
+  res.status(200).json({ message: 'Live location updated', location: booking.providerStartLocation });
+});

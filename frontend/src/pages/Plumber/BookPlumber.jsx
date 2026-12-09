@@ -6,6 +6,7 @@ import Button from '../../components/ui/Button';
 import { toast } from 'react-hot-toast';
 import { ArrowLeft, Wrench, Calendar, Clock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import ProviderAvailabilityHint from '../../components/common/ProviderAvailabilityHint';
 
 const BookPlumber = () => {
   const { id } = useParams();
@@ -117,6 +118,7 @@ const BookPlumber = () => {
               />
             </div>
           </div>
+          <ProviderAvailabilityHint serviceType="Plumber" providerId={id} selectedDate={formData.bookingDate} />
 
           <div>
             <label className="block text-[11px] font-semibold text-foreground mb-1">{isHi ? 'पता' : 'Address'}</label>

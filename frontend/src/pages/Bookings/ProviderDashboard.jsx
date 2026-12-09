@@ -719,6 +719,31 @@ const ProviderDashboard = ({ standalone = true }) => {
                             Complete Job
                           </button>
                         )}
+                        {['accepted', 'in_progress'].includes(b.status) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!navigator.geolocation) return toast.error('GPS not supported');
+                              navigator.geolocation.getCurrentPosition(
+                                async (pos) => {
+                                  try {
+                                    await api.put(`/booking/${b._id}/location`, {
+                                      lat: pos.coords.latitude,
+                                      lng: pos.coords.longitude,
+                                    });
+                                    toast.success(isHi ? 'लाइव लोकेशन ग्राहक को भेजी गई!' : 'Live GPS shared with customer!');
+                                  } catch {
+                                    toast.error('Failed to share GPS');
+                                  }
+                                },
+                                () => toast.error('Location permission denied')
+                              );
+                            }}
+                            className="px-2.5 py-1 bg-indigo-600 text-white font-bold text-[10px] rounded-lg inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <MapPin className="w-3 h-3" /> {isHi ? 'लाइव GPS भेजें' : 'Share Live GPS'}
+                          </button>
+                        )}
                         {b.status === 'completed' && b.paymentStatus !== 'paid' && (
                           <button onClick={() => handleMarkPaid(b)} className="px-2.5 py-1 bg-amber-600 text-white font-bold text-[10px] rounded-lg inline-flex items-center gap-1 cursor-pointer">
                             <CheckCircle2 className="w-3 h-3" /> Mark Paid

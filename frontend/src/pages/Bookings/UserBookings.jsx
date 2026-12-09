@@ -122,9 +122,29 @@ const UserBookings = ({ hideTitle = false }) => {
       fetchBookings(pagination.current); 
     };
 
+    const handleLocationUpdate = ({ bookingId, lat, lng }) => {
+      setBookings((prev) => prev.map((b) => (
+        String(b._id) === String(bookingId)
+          ? { ...b, providerStartLocation: { type: 'Point', coordinates: [lng, lat] } }
+          : b
+      )));
+    };
+
+    const handleNewMessage = ({ bookingId, message }) => {
+      setBookings((prev) => prev.map((b) => (
+        String(b._id) === String(bookingId)
+          ? { ...b, messages: [...(b.messages || []), message] }
+          : b
+      )));
+    };
+
     socket.on('bookingStatusUpdated', handleBookingUpdate);
+    socket.on('booking_location', handleLocationUpdate);
+    socket.on('booking_message', handleNewMessage);
     return () => {
       socket.off('bookingStatusUpdated', handleBookingUpdate);
+      socket.off('booking_location', handleLocationUpdate);
+      socket.off('booking_message', handleNewMessage);
     };
   }, [socket, pagination.current]);
 
@@ -386,6 +406,30 @@ const UserBookings = ({ hideTitle = false }) => {
                         </span>
                       </div>
                     )}
+
+                    {['accepted', 'in_progress'].includes(booking.status) && booking.providerStartLocation?.coordinates?.length === 2 && (() => {
+                      const [lng, lat] = booking.providerStartLocation.coordinates;
+                      return (
+                        <div className="mt-3 p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-emerald-800">📍 Provider Live Location</span>
+                            <a
+                              href={`https://maps.google.com/?q=${lat},${lng}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] font-bold text-emerald-700 hover:underline"
+                            >
+                              Open in Google Maps →
+                            </a>
+                          </div>
+                          <iframe
+                            title={`Live Map ${booking._id}`}
+                            className="w-full h-36 rounded-lg border border-emerald-200"
+                            src={`https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.01},${lat - 0.01},${lng + 0.01},${lat + 0.01}&layer=mapnik&marker=${lat},${lng}`}
+                          />
+                        </div>
+                      );
+                    })()}
 
                     {['accepted', 'in_progress'].includes(booking.status) && (
                       <BookingChatBox
