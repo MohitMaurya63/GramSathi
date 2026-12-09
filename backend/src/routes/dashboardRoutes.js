@@ -9,6 +9,7 @@ const validateRequest = require('../middleware/validateRequest');
 // Public Dashboard Endpoints
 router.get('/weather', dashboardController.getWeather);
 router.get('/mandi', dashboardController.getMandiRates);
+router.get('/msp', dashboardController.getMandiMsp);
 router.get('/metals', dashboardController.getMetalRates);
 router.get('/currency', dashboardController.getCurrencyRates);
 router.get('/fuel', dashboardController.getFuelRates);
@@ -63,5 +64,6 @@ router.put('/admin/announcements/:id',
 );
 
 router.delete('/admin/announcements/:id', auth, authorize('admin', 'super_admin'), dashboardController.deleteAnnouncement);
+router.put('/admin/msp', auth, authorize('admin', 'super_admin'), dashboardController.updateMandiMsp);
 
 module.exports = router;

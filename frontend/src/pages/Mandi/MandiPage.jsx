@@ -12,30 +12,10 @@ import { toast } from 'react-hot-toast';
 import { useLocationContext } from '../../context/LocationContext';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend } from 'recharts';
 
-const GOVT_MSP_INR_QTL = {
-  wheat: 2425,
-  paddy: 2300,
-  rice: 2300,
-  mustard: 5950,
-  gram: 5650,
-  chana: 5650,
-  maize: 2225,
-  soyabean: 4892,
-  soybean: 4892,
-  arhar: 7550,
-  tur: 7550,
-  moong: 8682,
-  urad: 7400,
-  bajra: 2625,
-  jowar: 3371,
-  groundnut: 6783,
-  masoor: 6700,
-};
-
-const getMspForCrop = (cropName = '') => {
+const getMspForCrop = (cropName = '', mspMap = {}) => {
   const lower = cropName.toLowerCase();
-  for (const [k, v] of Object.entries(GOVT_MSP_INR_QTL)) {
-    if (lower.includes(k)) return v;
+  for (const [k, v] of Object.entries(mspMap || {})) {
+    if (lower.includes(k)) return Number(v) || null;
   }
   return null;
 };
@@ -63,6 +43,8 @@ const MandiPage = () => {
     setState: setStateFilter,
     setDistrict: setDistrictFilter,
   } = useLocationContext();
+
+  const [mspMap, setMspMap] = useState({});
 
   const [records, setRecords] = useState([]);
   const [dataSource, setDataSource] = useState('AGMARKNET');
@@ -105,6 +87,11 @@ const MandiPage = () => {
             ...list.map((c) => ({ value: c.english, label: c.name })),
           ]);
         }
+      })
+      .catch(() => { });
+    api.get('/dashboard/msp')
+      .then((res) => {
+        if (res.data?.data && typeof res.data.data === 'object') setMspMap(res.data.data);
       })
       .catch(() => { });
   }, [isHi]);
@@ -460,17 +447,20 @@ const MandiPage = () => {
 
       {/* Mandi Rate vs Govt MSP Comparison Chart */}
       {!loading && !error && sortedRecords.length > 0 && (() => {
+        const hasMsp = Object.keys(mspMap).length > 0;
         const chartData = sortedRecords.slice(0, 8).map((item) => ({
           name: `${(item.cropName || '').slice(0, 12)} (${(item.marketName || '').slice(0, 8)})`,
           modal: Number(item.modalPrice) || 0,
-          msp: getMspForCrop(item.cropName) || 0,
+          msp: getMspForCrop(item.cropName, mspMap) || 0,
         }));
         return (
           <div className="bg-card rounded-2xl border border-border p-4 shadow-xs space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
-                {isHi ? 'मंडी भाव बनाम सरकारी MSP तुलना (₹/क्विंटल)' : 'Mandi Modal Rate vs Govt MSP Comparison (₹/Qtl)'}
+                {hasMsp
+                  ? (isHi ? 'मंडी भाव बनाम सरकारी MSP तुलना (₹/क्विंटल)' : 'Mandi Modal Rate vs Govt MSP Comparison (₹/Qtl)')
+                  : (isHi ? 'प्रमुख मंडियों के लाइव भाव (₹/क्विंटल)' : 'Live Mandi Modal Rates (₹/Qtl)')}
               </h3>
               <span className="text-[10px] text-muted-foreground font-semibold">
                 {isHi ? `शीर्ष ${chartData.length} मंडियाँ` : `Top ${chartData.length} Mandis`}
@@ -484,7 +474,7 @@ const MandiPage = () => {
                   <Tooltip />
                   <Legend wrapperStyle={{ fontSize: 11 }} />
                   <Bar dataKey="modal" name={isHi ? 'मंडी भाव (₹)' : 'Mandi Rate (₹)'} fill="#059669" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="msp" name={isHi ? 'सरकारी MSP (₹)' : 'Govt MSP (₹)'} fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  {hasMsp && <Bar dataKey="msp" name={isHi ? 'सरकारी MSP (₹)' : 'Govt MSP (₹)'} fill="#f59e0b" radius={[4, 4, 0, 0]} />}
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -574,7 +564,7 @@ const MandiPage = () => {
                           ₹{perKg} / {isHi ? 'किग्रा' : 'kg'}
                         </span>
                         {(() => {
-                          const msp = getMspForCrop(item.cropName);
+                          const msp = getMspForCrop(item.cropName, mspMap);
                           if (!msp || !item.modalPrice) return null;
                           const diff = Number(item.modalPrice) - msp;
                           return (

@@ -4,6 +4,7 @@ const MetalRates = require('../models/MetalRates');
 const CurrencyRate = require('../models/CurrencyRate');
 const FuelRates = require('../models/FuelRates');
 const Announcement = require('../models/Announcement');
+const SystemConfig = require('../models/SystemConfig');
 const asyncHandler = require('../utils/asyncHandler');
 const { logActivity } = require('../utils/activityLogger');
 
@@ -579,4 +580,29 @@ exports.deleteAnnouncement = asyncHandler(async (req, res) => {
   });
 
   res.status(200).json({ message: 'Announcement deleted successfully' });
+});
+
+// 11. Dynamic Govt MSP Rates (stored in SystemConfig, no hardcoded prices)
+exports.getMandiMsp = asyncHandler(async (_req, res) => {
+  const cfg = await SystemConfig.findOne({ key: 'govt_msp_rates' }).lean();
+  res.status(200).json({ data: cfg?.value && typeof cfg.value === 'object' ? cfg.value : {} });
+});
+
+exports.updateMandiMsp = asyncHandler(async (req, res) => {
+  const incoming = req.body?.rates;
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+    return res.status(400).json({ message: 'Valid rates object is required' });
+  }
+  const clean = {};
+  for (const [k, v] of Object.entries(incoming)) {
+    const key = String(k || '').trim().toLowerCase();
+    const num = Number(v);
+    if (key && Number.isFinite(num) && num > 0) clean[key] = num;
+  }
+  const cfg = await SystemConfig.findOneAndUpdate(
+    { key: 'govt_msp_rates' },
+    { $set: { value: clean } },
+    { upsert: true, new: true }
+  );
+  res.status(200).json({ data: cfg.value, message: 'MSP rates updated' });
 });
